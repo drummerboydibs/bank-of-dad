@@ -1,4 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faChartColumn, faGear, faHouse, faPeopleRoof } from "@fortawesome/free-solid-svg-icons";
 import { useAuth } from "../context/AuthContext";
 
 const tabBase = "flex flex-1 flex-col items-center gap-0.5 py-2 text-xs";
@@ -64,27 +66,27 @@ export default function Layout() {
         <div className="mx-auto flex max-w-2xl">
           <NavLink to="/app" end className={tabClass}>
             <span className="text-xl" aria-hidden="true">
-              🏠
+              <FontAwesomeIcon icon={faHouse} />
             </span>
             Home
           </NavLink>
           <NavLink to="/app/reports" className={tabClass}>
             <span className="text-xl" aria-hidden="true">
-              📊
+              <FontAwesomeIcon icon={faChartColumn} />
             </span>
             {isParent ? "Reports" : "History"}
           </NavLink>
           {isParent && (
             <NavLink to="/app/family" className={tabClass}>
               <span className="text-xl" aria-hidden="true">
-                👪
+                <FontAwesomeIcon icon={faPeopleRoof} />
               </span>
               Family
             </NavLink>
           )}
           <NavLink to="/app/settings" className={tabClass}>
             <span className="text-xl" aria-hidden="true">
-              ⚙️
+              <FontAwesomeIcon icon={faGear} />
             </span>
             Settings
           </NavLink>

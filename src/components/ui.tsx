@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faXmark } from "@fortawesome/free-solid-svg-icons";
 import { formatCents } from "../lib/money";
 
 export function Spinner({ className = "" }: { className?: string }) {
@@ -158,7 +160,9 @@ export function Modal({
             onClick={onClose}
             aria-label="Close"
           >
-            <span aria-hidden="true">✕</span>
+            <span aria-hidden="true">
+              <FontAwesomeIcon icon={faXmark} />
+            </span>
           </button>
         </div>
         {children}

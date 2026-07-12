@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { Money } from "./ui";
 import {
   AVATAR_EMOJIS,
@@ -38,7 +39,7 @@ export function Avatar({
   );
 }
 
-/** An account's glyph: brand or type emoji in a square tinted by the account color. */
+/** An account's glyph: brand or type icon in a square tinted by the account color. */
 export function AccountGlyph({
   accountType,
   brand,
@@ -56,7 +57,7 @@ export function AccountGlyph({
       aria-hidden="true"
       className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-lg ${c.tint} ${className}`}
     >
-      {accountGlyph(accountType, brand)}
+      <FontAwesomeIcon icon={accountGlyph(accountType, brand)} />
     </span>
   );
 }

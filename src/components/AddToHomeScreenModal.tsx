@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faArrowUp } from "@fortawesome/free-solid-svg-icons";
 import { Modal } from "./ui";
 
 type Platform = "ios" | "android";
@@ -80,7 +82,10 @@ export function AddToHomeScreenModal({ open, onClose }: { open: boolean; onClose
             </Step>
             <Step n={2}>
               Tap the <strong>Share</strong> button{" "}
-              <span aria-hidden="true">⬆️</span> at the bottom of the screen.
+              <span aria-hidden="true">
+                <FontAwesomeIcon icon={faArrowUp} />
+              </span>{" "}
+              at the bottom of the screen.
             </Step>
             <Step n={3}>
               Scroll down and tap <strong>Add to Home Screen</strong>.

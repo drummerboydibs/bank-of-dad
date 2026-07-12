@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faHand, faMobileScreenButton } from "@fortawesome/free-solid-svg-icons";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { EmptyState, Spinner } from "../components/ui";
@@ -37,7 +39,10 @@ export default function KidHome() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">
-        Hi {member?.display_name}! <span aria-hidden="true">👋</span>
+        Hi {member?.display_name}!{" "}
+        <span aria-hidden="true">
+          <FontAwesomeIcon icon={faHand} />
+        </span>
       </h1>
 
       <div className="card border-green-700 bg-green-700 text-center text-white">
@@ -70,7 +75,7 @@ export default function KidHome() {
             </span>
           </span>
           <span aria-hidden="true" className="text-xl">
-            📲
+            <FontAwesomeIcon icon={faMobileScreenButton} />
           </span>
         </button>
       )}

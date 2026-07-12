@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faMobileScreenButton } from "@fortawesome/free-solid-svg-icons";
 import { supabase } from "../lib/supabase";
 import { useAuth, type Member } from "../context/AuthContext";
 import { TextField } from "../components/form";
@@ -83,7 +85,7 @@ export default function Settings() {
             </span>
           </span>
           <span aria-hidden="true" className="text-xl">
-            📲
+            <FontAwesomeIcon icon={faMobileScreenButton} />
           </span>
         </button>
       )}

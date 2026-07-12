@@ -2,10 +2,24 @@
 // Shared appearance vocabulary for kids (#2) and accounts (#3, #4).
 //
 // The DB stores opaque keys (color, account_type, brand); the mapping from key
-// to label/emoji/Tailwind classes lives here. Class strings are written out in
+// to label/icon/Tailwind classes lives here. Class strings are written out in
 // full (never built by string concatenation) so Tailwind's content scanner can
 // see them and keep them in the build.
 // ---------------------------------------------------------------------------
+
+import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
+import {
+  faBriefcase,
+  faBuildingColumns,
+  faBullseye,
+  faCreditCard,
+  faCubes,
+  faGamepad,
+  faGift,
+  faMoneyBillWave,
+  faMugSaucer,
+} from "@fortawesome/free-solid-svg-icons";
+import { faAmazon, faApple, faCcVisa, faGooglePlay, faSteam } from "@fortawesome/free-brands-svg-icons";
 
 export interface ColorOption {
   key: string;
@@ -62,16 +76,16 @@ export const AVATAR_EMOJIS = [
 export interface AccountTypeOption {
   key: string;
   label: string;
-  icon: string;
+  icon: IconDefinition;
 }
 
 // Keys MUST stay in sync with the accounts_account_type_check DB constraint.
 export const ACCOUNT_TYPE_OPTIONS: AccountTypeOption[] = [
-  { key: "general", label: "General", icon: "💼" },
-  { key: "savings", label: "Savings", icon: "🏦" },
-  { key: "spending", label: "Spending", icon: "💳" },
-  { key: "cash", label: "Cash", icon: "💵" },
-  { key: "gift_card", label: "Gift card", icon: "🎁" },
+  { key: "general", label: "General", icon: faBriefcase },
+  { key: "savings", label: "Savings", icon: faBuildingColumns },
+  { key: "spending", label: "Spending", icon: faCreditCard },
+  { key: "cash", label: "Cash", icon: faMoneyBillWave },
+  { key: "gift_card", label: "Gift card", icon: faGift },
 ];
 
 export const DEFAULT_ACCOUNT_TYPE = "general";
@@ -83,28 +97,29 @@ export function accountTypeOption(key?: string | null): AccountTypeOption {
 export interface BrandOption {
   key: string;
   label: string;
-  icon: string;
+  icon: IconDefinition;
 }
 
-// Emoji stand-ins for brand icons — no image assets / licensing for v1.
+// Stand-in icons for brands — official brand marks where Font Awesome's free
+// set has them, generic glyphs otherwise (no full brand-icon licensing for v1).
 export const BRAND_OPTIONS: BrandOption[] = [
-  { key: "amazon", label: "Amazon", icon: "📦" },
-  { key: "target", label: "Target", icon: "🎯" },
-  { key: "apple", label: "Apple", icon: "🍎" },
-  { key: "google_play", label: "Google Play", icon: "▶️" },
-  { key: "roblox", label: "Roblox", icon: "🧱" },
-  { key: "nintendo", label: "Nintendo", icon: "🎮" },
-  { key: "steam", label: "Steam", icon: "🕹️" },
-  { key: "starbucks", label: "Starbucks", icon: "☕" },
-  { key: "visa", label: "Visa / Prepaid", icon: "💳" },
+  { key: "amazon", label: "Amazon", icon: faAmazon },
+  { key: "target", label: "Target", icon: faBullseye },
+  { key: "apple", label: "Apple", icon: faApple },
+  { key: "google_play", label: "Google Play", icon: faGooglePlay },
+  { key: "roblox", label: "Roblox", icon: faCubes },
+  { key: "nintendo", label: "Nintendo", icon: faGamepad },
+  { key: "steam", label: "Steam", icon: faSteam },
+  { key: "starbucks", label: "Starbucks", icon: faMugSaucer },
+  { key: "visa", label: "Visa / Prepaid", icon: faCcVisa },
 ];
 
 export function brandOption(key?: string | null): BrandOption | undefined {
   return BRAND_OPTIONS.find((b) => b.key === key);
 }
 
-/** The emoji to show on an account: brand icon for gift cards, else type icon. */
-export function accountGlyph(accountType?: string | null, brand?: string | null): string {
+/** The icon to show on an account: brand icon for gift cards, else type icon. */
+export function accountGlyph(accountType?: string | null, brand?: string | null): IconDefinition {
   if (accountType === "gift_card") {
     const b = brandOption(brand);
     if (b) return b.icon;

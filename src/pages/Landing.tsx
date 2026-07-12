@@ -1,4 +1,6 @@
 import { Link, Navigate } from "react-router-dom";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faEye, faReceipt, faSackDollar } from "@fortawesome/free-solid-svg-icons";
 import { useAuth } from "../context/AuthContext";
 import { FullPageSpinner } from "../components/ui";
 
@@ -34,13 +36,22 @@ export default function Landing() {
 
       <ul className="mt-8 space-y-2 text-sm text-slate-600">
         <li>
-          <span aria-hidden="true">💰</span> Multiple accounts per kid (Savings, Amazon, …)
+          <span aria-hidden="true">
+            <FontAwesomeIcon icon={faSackDollar} />
+          </span>{" "}
+          Multiple accounts per kid (Savings, Amazon, …)
         </li>
         <li>
-          <span aria-hidden="true">🧾</span> Every deposit &amp; withdrawal logged with a note
+          <span aria-hidden="true">
+            <FontAwesomeIcon icon={faReceipt} />
+          </span>{" "}
+          Every deposit &amp; withdrawal logged with a note
         </li>
         <li>
-          <span aria-hidden="true">👀</span> Kids can log in to see their own balances
+          <span aria-hidden="true">
+            <FontAwesomeIcon icon={faEye} />
+          </span>{" "}
+          Kids can log in to see their own balances
         </li>
       </ul>
     </main>

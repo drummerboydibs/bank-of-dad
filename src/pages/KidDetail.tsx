@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faArrowLeft } from "@fortawesome/free-solid-svg-icons";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { callManageKids } from "../lib/api";
@@ -83,8 +85,9 @@ export default function KidDetail() {
 
   return (
     <div className="space-y-4">
-      <Link to="/app" className="text-sm text-slate-500">
-        ← Kids
+      <Link to="/app" className="flex items-center gap-1.5 text-sm text-slate-500">
+        <FontAwesomeIcon icon={faArrowLeft} aria-hidden="true" />
+        Kids
       </Link>
 
       <div
@@ -294,7 +297,7 @@ function AddAccountModal({
         >
           {ACCOUNT_TYPE_OPTIONS.map((t) => (
             <option key={t.key} value={t.key}>
-              {t.icon} {t.label}
+              {t.label}
             </option>
           ))}
         </SelectField>
@@ -303,7 +306,7 @@ function AddAccountModal({
             <option value="">No brand</option>
             {BRAND_OPTIONS.map((b) => (
               <option key={b.key} value={b.key}>
-                {b.icon} {b.label}
+                {b.label}
               </option>
             ))}
           </SelectField>

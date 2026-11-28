@@ -5,6 +5,7 @@ import { isoToDateInput } from "../lib/format";
 import {
   buildTransactionPatch,
   directionOf,
+  transferLabel,
   type Direction,
   type EditableTransaction,
 } from "../lib/transactions";
@@ -14,6 +15,10 @@ import { Alert, Modal, Spinner } from "./ui";
 
 export interface EditableEntry extends EditableTransaction {
   id: string;
+  /** Set on either side of a transfer (#23). */
+  transfer_id?: string | null;
+  /** The other side's account name; null if that account was deleted. */
+  transfer_account_name?: string | null;
 }
 
 const GONE_MESSAGE = "This entry no longer exists. It may have been deleted on another device.";
@@ -39,6 +44,12 @@ export function EditTransactionModal({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // A transfer's two sides stay in step in the database: editing this side
+  // updates the other one, and deleting it deletes both. Its direction is
+  // fixed, so the in/out toggle is hidden.
+  const transfer = transferLabel(entry);
+  const otherSide = entry.transfer_account_name ?? null;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -95,11 +106,20 @@ export function EditTransactionModal({
   }
 
   return (
-    <Modal open onClose={onClose} title="Edit entry">
+    <Modal open onClose={onClose} title={transfer ? "Edit transfer" : "Edit entry"}>
       <div className="space-y-5">
         <form onSubmit={onSubmit} className="space-y-3">
           {error && <Alert>{error}</Alert>}
-          <DirectionToggle value={direction} onChange={setDirection} />
+          {transfer ? (
+            <Alert kind="info">
+              {transfer}.{" "}
+              {otherSide
+                ? `Changes to the amount, date, or note also update the ${otherSide} side.`
+                : "The other account was deleted, so only this side changes."}
+            </Alert>
+          ) : (
+            <DirectionToggle value={direction} onChange={setDirection} />
+          )}
           <div className="grid grid-cols-2 gap-2">
             <TextField
               label="Amount"
@@ -136,12 +156,14 @@ export function EditTransactionModal({
               className="btn btn-danger w-full"
               onClick={() => setConfirmDelete(true)}
             >
-              Delete entry
+              {transfer ? "Delete transfer" : "Delete entry"}
             </button>
           ) : (
             <div className="space-y-2">
               <p className="text-sm text-slate-600">
-                Delete this entry? The balance updates right away, and this can't be undone.
+                {transfer && otherSide
+                  ? `Delete this transfer? Both sides are removed (here and in ${otherSide}), both balances update right away, and this can't be undone.`
+                  : "Delete this entry? The balance updates right away, and this can't be undone."}
               </p>
               <div className="flex gap-2">
                 <button

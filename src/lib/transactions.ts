@@ -1,4 +1,4 @@
-import { parseDollarsToCents } from "./money";
+import { formatCents, parseDollarsToCents } from "./money";
 import { dateInputToIso, isoToDateInput } from "./format";
 
 /** Money in (+) or money out (−). Amounts are stored signed. */
@@ -76,4 +76,62 @@ export function editedLabel(row: {
 }): string | null {
   if (!row.edited_at) return null;
   return row.edited_by_name ? `edited by ${row.edited_by_name}` : "edited";
+}
+
+/** The fields needed to describe a history row. */
+export interface DescribableRow {
+  amount_cents: number;
+  note: string | null;
+  transfer_id?: string | null;
+  transfer_account_name?: string | null;
+}
+
+/**
+ * "Transfer to Savings" or "Transfer from Spending" for one side of a
+ * transfer; null for an ordinary entry. If the other account was deleted, its
+ * name is gone, so say that instead.
+ */
+export function transferLabel(row: DescribableRow): string | null {
+  if (!row.transfer_id) return null;
+  const other = row.transfer_account_name ?? "a deleted account";
+  return row.amount_cents < 0 ? `Transfer to ${other}` : `Transfer from ${other}`;
+}
+
+/** The headline for a history row: its note, or else what kind of entry it is. */
+export function entryTitle(row: DescribableRow): string {
+  return row.note || transferLabel(row) || (row.amount_cents >= 0 ? "Deposit" : "Withdrawal");
+}
+
+export type TransferCheck = { ok: true; cents: number } | { ok: false; error: string };
+
+/**
+ * Check a transfer form before calling transfer_funds. The database enforces
+ * the same rules; this only gives the parent a faster, clearer message.
+ */
+export function validateTransfer(input: {
+  toAccountId: string;
+  amount: string;
+  date: string;
+  balanceCents: number;
+}): TransferCheck {
+  if (!input.toAccountId) {
+    return { ok: false, error: "Pick an account to move the money to." };
+  }
+  const cents = parseDollarsToCents(input.amount);
+  if (cents === null || cents === 0) {
+    return { ok: false, error: "Enter an amount greater than $0." };
+  }
+  if (cents > input.balanceCents) {
+    return {
+      ok: false,
+      error:
+        input.balanceCents > 0
+          ? `That's more than the ${formatCents(input.balanceCents)} in this account.`
+          : "This account has no money to move.",
+    };
+  }
+  if (!input.date) {
+    return { ok: false, error: "Pick a date." };
+  }
+  return { ok: true, cents };
 }

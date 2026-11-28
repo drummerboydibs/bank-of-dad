@@ -5,7 +5,7 @@ import { SelectField, TextField } from "../components/form";
 import { EmptyState, Money, Spinner } from "../components/ui";
 import { formatCents } from "../lib/money";
 import { formatDate } from "../lib/format";
-import { editedLabel } from "../lib/transactions";
+import { editedLabel, entryTitle, transferLabel } from "../lib/transactions";
 
 interface AccountRow {
   id: string;
@@ -22,6 +22,8 @@ interface LedgerRow {
   running_balance_cents: number;
   edited_at: string | null;
   edited_by_name: string | null;
+  transfer_id: string | null;
+  transfer_account_name: string | null;
 }
 
 export default function Reports() {
@@ -76,7 +78,7 @@ export default function Reports() {
       let q = supabase
         .from("transactions_with_balance")
         .select(
-          "id, account_id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name",
+          "id, account_id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name, transfer_id, transfer_account_name",
         )
         .in("account_id", scopedAccountIds)
         .order("occurred_at", { ascending: false })
@@ -96,7 +98,10 @@ export default function Reports() {
     const term = search.trim().toLowerCase();
     if (!term) return rows;
     return rows.filter((r) => {
-      const noteMatch = (r.note ?? "").toLowerCase().includes(term);
+      // Match the title as shown, so "transfer" finds transfers without a note.
+      const noteMatch =
+        entryTitle(r).toLowerCase().includes(term) ||
+        (transferLabel(r) ?? "").toLowerCase().includes(term);
       const amountMatch =
         formatCents(r.amount_cents).toLowerCase().includes(term) ||
         (Math.abs(r.amount_cents) / 100).toFixed(2).includes(term);
@@ -237,10 +242,9 @@ export default function Reports() {
           {visible.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">
-                  {r.note || (r.amount_cents >= 0 ? "Deposit" : "Withdrawal")}
-                </p>
+                <p className="truncate text-sm font-medium">{entryTitle(r)}</p>
                 <p className="truncate text-xs text-slate-500">
+                  {r.note && transferLabel(r) ? `${transferLabel(r)} · ` : ""}
                   {formatDate(r.occurred_at)} · {accountName(r.account_id)}
                   {r.created_by_name ? ` · by ${r.created_by_name}` : ""}
                   {editedLabel(r) ? ` · ${editedLabel(r)}` : ""}

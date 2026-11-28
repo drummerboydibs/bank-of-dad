@@ -137,3 +137,44 @@ describe("EditTransactionModal", () => {
     expect(db.remove).not.toHaveBeenCalled();
   });
 });
+
+describe("EditTransactionModal for one side of a transfer", () => {
+  const outgoing: EditableEntry = {
+    ...withdrawal,
+    note: null,
+    transfer_id: "transfer-1",
+    transfer_account_name: "Savings",
+  };
+
+  it("hides the in/out toggle and says both sides change", () => {
+    setup(outgoing);
+    expect(screen.getByRole("dialog", { name: "Edit transfer" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Money in" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Transfer to Savings. Changes to the amount, date, or note also update the Savings side.",
+    );
+  });
+
+  it("keeps the outgoing sign when the amount changes", async () => {
+    const { onSaved, user } = setup(outgoing);
+    const amount = screen.getByLabelText("Amount");
+    await user.clear(amount);
+    await user.type(amount, "7");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(db.update).toHaveBeenCalledWith({ amount_cents: -700 });
+  });
+
+  it("warns that deleting removes both sides", async () => {
+    const { user } = setup(outgoing);
+    await user.click(screen.getByRole("button", { name: "Delete transfer" }));
+    expect(screen.getByText(/Both sides are removed \(here and in Savings\)/)).toBeInTheDocument();
+  });
+
+  it("says only this side changes when the other account is gone", () => {
+    setup({ ...outgoing, transfer_account_name: null });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Transfer to a deleted account. The other account was deleted, so only this side changes.",
+    );
+  });
+});

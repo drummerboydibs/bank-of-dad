@@ -184,6 +184,7 @@ export type Database = {
           id: string
           note: string | null
           occurred_at: string
+          transfer_id: string | null
         }
         Insert: {
           account_id: string
@@ -197,6 +198,7 @@ export type Database = {
           id?: string
           note?: string | null
           occurred_at?: string
+          transfer_id?: string | null
         }
         Update: {
           account_id?: string
@@ -210,6 +212,7 @@ export type Database = {
           id?: string
           note?: string | null
           occurred_at?: string
+          transfer_id?: string | null
         }
         Relationships: [
           {
@@ -266,6 +269,8 @@ export type Database = {
           note: string | null
           occurred_at: string | null
           running_balance_cents: number | null
+          transfer_account_name: string | null
+          transfer_id: string | null
         }
         Relationships: [
           {
@@ -305,6 +310,16 @@ export type Database = {
       }
       setup_parent_account: {
         Args: { p_display_name: string; p_household_name: string }
+        Returns: string
+      }
+      transfer_funds: {
+        Args: {
+          p_amount_cents: number
+          p_from_account: string
+          p_note?: string
+          p_occurred_at?: string
+          p_to_account: string
+        }
         Returns: string
       }
     }

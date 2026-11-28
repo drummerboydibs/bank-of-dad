@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowLeft, faPen } from "@fortawesome/free-solid-svg-icons";
+import { faArrowLeft, faPen, faRightLeft } from "@fortawesome/free-solid-svg-icons";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { SelectField, TextField } from "../components/form";
 import { AccountGlyph, ColorPicker } from "../components/appearance";
 import { DirectionToggle } from "../components/DirectionToggle";
 import { EditTransactionModal, type EditableEntry } from "../components/EditTransactionModal";
+import { TransferModal } from "../components/TransferModal";
 import { Alert, EmptyState, Modal, Money, Spinner } from "../components/ui";
 import {
   ACCOUNT_TYPE_OPTIONS,
@@ -18,10 +19,17 @@ import {
 } from "../lib/appearance";
 import { formatCents, parseDollarsToCents } from "../lib/money";
 import { dateInputToIso, formatDate, todayInputValue } from "../lib/format";
-import { editedLabel, toSignedCents, type Direction } from "../lib/transactions";
+import {
+  editedLabel,
+  entryTitle,
+  toSignedCents,
+  transferLabel,
+  type Direction,
+} from "../lib/transactions";
 
 interface AccountInfo {
   name: string;
+  kid_user_id: string;
   balance_cents: number;
   color: string | null;
   account_type: string | null;
@@ -36,6 +44,8 @@ interface LedgerRow {
   running_balance_cents: number;
   edited_at: string | null;
   edited_by_name: string | null;
+  transfer_id: string | null;
+  transfer_account_name: string | null;
 }
 
 export default function AccountLedger() {
@@ -47,19 +57,20 @@ export default function AccountLedger() {
   const [loading, setLoading] = useState(true);
   const [showEdit, setShowEdit] = useState(false);
   const [editing, setEditing] = useState<EditableEntry | null>(null);
+  const [showTransfer, setShowTransfer] = useState(false);
 
   async function load() {
     setLoading(true);
     const [{ data: acc }, { data: tx }] = await Promise.all([
       supabase
         .from("account_balances")
-        .select("name, balance_cents, color, account_type, brand")
+        .select("name, kid_user_id, balance_cents, color, account_type, brand")
         .eq("account_id", accountId)
         .maybeSingle(),
       supabase
         .from("transactions_with_balance")
         .select(
-          "id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name",
+          "id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name, transfer_id, transfer_account_name",
         )
         .eq("account_id", accountId)
         .order("occurred_at", { ascending: false })
@@ -118,7 +129,32 @@ export default function AccountLedger() {
         )}
       </div>
 
+      {isParent && (
+        <button
+          type="button"
+          className="btn btn-secondary w-full"
+          aria-haspopup="dialog"
+          onClick={() => setShowTransfer(true)}
+        >
+          <FontAwesomeIcon icon={faRightLeft} aria-hidden="true" />
+          Transfer to another account
+        </button>
+      )}
+
       {isParent && <AddMoneyForm accountId={accountId} onAdded={load} />}
+
+      {isParent && showTransfer && (
+        <TransferModal
+          from={{
+            account_id: accountId,
+            name: account.name,
+            balance_cents: account.balance_cents,
+            kid_user_id: account.kid_user_id,
+          }}
+          onClose={() => setShowTransfer(false)}
+          onTransferred={load}
+        />
+      )}
 
       {isParent && (
         <EditAccountModal
@@ -162,6 +198,8 @@ export default function AccountLedger() {
                       amount_cents: r.amount_cents,
                       note: r.note,
                       occurred_at: r.occurred_at,
+                      transfer_id: r.transfer_id,
+                      transfer_account_name: r.transfer_account_name,
                     })
                   }
                 >
@@ -182,13 +220,23 @@ export default function AccountLedger() {
 
 function LedgerRowContent({ row, editable = false }: { row: LedgerRow; editable?: boolean }) {
   const edited = editedLabel(row);
+  const transfer = transferLabel(row);
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="truncate text-sm font-medium">
-          {row.note || (row.amount_cents >= 0 ? "Deposit" : "Withdrawal")}
+        <p className="flex items-center gap-1.5 truncate text-sm font-medium">
+          {transfer && (
+            <FontAwesomeIcon
+              icon={faRightLeft}
+              className="shrink-0 text-xs text-slate-400"
+              aria-hidden="true"
+            />
+          )}
+          <span className="truncate">{entryTitle(row)}</span>
         </p>
         <p className="text-xs text-slate-500">
+          {/* With a custom note the title no longer says "Transfer…", so keep it here. */}
+          {transfer && row.note ? `${transfer} · ` : ""}
           {formatDate(row.occurred_at)}
           {row.created_by_name ? ` · by ${row.created_by_name}` : ""}
           {edited ? ` · ${edited}` : ""}

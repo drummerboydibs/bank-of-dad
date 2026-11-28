@@ -4,7 +4,10 @@ import {
   buildTransactionPatch,
   directionOf,
   editedLabel,
+  entryTitle,
   toSignedCents,
+  transferLabel,
+  validateTransfer,
   type EditableTransaction,
   type TransactionFormValues,
 } from "./transactions";
@@ -123,5 +126,89 @@ describe("editedLabel", () => {
   });
   it("falls back to plain 'edited' when the editor is unknown", () => {
     expect(editedLabel({ edited_at: "2026-11-02T12:00:00Z", edited_by_name: null })).toBe("edited");
+  });
+});
+
+describe("transferLabel", () => {
+  const leg = { note: null, transfer_id: "t-1", transfer_account_name: "Savings" };
+  it("is null for an ordinary entry", () => {
+    expect(transferLabel({ amount_cents: -500, note: null, transfer_id: null })).toBeNull();
+  });
+  it("says where money went on the outgoing side", () => {
+    expect(transferLabel({ ...leg, amount_cents: -500 })).toBe("Transfer to Savings");
+  });
+  it("says where money came from on the incoming side", () => {
+    expect(transferLabel({ ...leg, amount_cents: 500, transfer_account_name: "Spending" })).toBe(
+      "Transfer from Spending",
+    );
+  });
+  it("covers a transfer whose other account was deleted", () => {
+    expect(transferLabel({ ...leg, amount_cents: -500, transfer_account_name: null })).toBe(
+      "Transfer to a deleted account",
+    );
+  });
+});
+
+describe("entryTitle", () => {
+  it("prefers the note", () => {
+    expect(
+      entryTitle({
+        amount_cents: -500,
+        note: "Bike fund",
+        transfer_id: "t",
+        transfer_account_name: "Savings",
+      }),
+    ).toBe("Bike fund");
+  });
+  it("describes a transfer without a note", () => {
+    expect(
+      entryTitle({
+        amount_cents: -500,
+        note: null,
+        transfer_id: "t",
+        transfer_account_name: "Savings",
+      }),
+    ).toBe("Transfer to Savings");
+  });
+  it("falls back to Deposit or Withdrawal", () => {
+    expect(entryTitle({ amount_cents: 500, note: null })).toBe("Deposit");
+    expect(entryTitle({ amount_cents: -500, note: "" })).toBe("Withdrawal");
+  });
+});
+
+describe("validateTransfer", () => {
+  const ok = { toAccountId: "acct-2", amount: "5", date: "2026-11-28", balanceCents: 1000 };
+
+  it("accepts an amount up to the balance", () => {
+    expect(validateTransfer(ok)).toEqual({ ok: true, cents: 500 });
+    expect(validateTransfer({ ...ok, amount: "10.00" })).toEqual({ ok: true, cents: 1000 });
+  });
+  it("requires a destination account", () => {
+    expect(validateTransfer({ ...ok, toAccountId: "" })).toEqual({
+      ok: false,
+      error: "Pick an account to move the money to.",
+    });
+  });
+  it("rejects a zero or unparseable amount", () => {
+    for (const amount of ["", "0", "-5", "abc"]) {
+      expect(validateTransfer({ ...ok, amount }).ok).toBe(false);
+    }
+  });
+  it("rejects more than the balance, naming the balance", () => {
+    expect(validateTransfer({ ...ok, amount: "10.01" })).toEqual({
+      ok: false,
+      error: "That's more than the $10.00 in this account.",
+    });
+  });
+  it("explains an empty or overdrawn account", () => {
+    for (const balanceCents of [0, -250]) {
+      expect(validateTransfer({ ...ok, balanceCents })).toEqual({
+        ok: false,
+        error: "This account has no money to move.",
+      });
+    }
+  });
+  it("requires a date", () => {
+    expect(validateTransfer({ ...ok, date: "" })).toEqual({ ok: false, error: "Pick a date." });
   });
 });

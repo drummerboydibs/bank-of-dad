@@ -18,7 +18,13 @@ much entirely by Claude, designed by Dylan.
 ## Features
 
 - **Accounts & ledger** — multiple named accounts per kid; every deposit and
-  withdrawal is logged with a note, the date, and who made it.
+  withdrawal is logged with a note, the date, and who made it. Parents can tap
+  an entry to fix its amount, note, or date, or delete it; edited entries show
+  "edited by …" so kids can see what changed.
+- **Transfers** — parents can move money between one kid's accounts (e.g.
+  Spending → Savings). Both sides are written together, and a transfer can't
+  be more than the account's balance. Editing or deleting one side updates the
+  other.
 - **Reports** — filter by kid, account, and date range, search by note or
   amount, with a true running balance computed in SQL.
 - **Personalization** — each kid picks an accent color and an emoji (or
@@ -118,7 +124,10 @@ Supabase project ref: `msxjsrfaciwfybbwyxhh` (region `us-east-1`).
   `account_type` (`general` / `savings` / `spending` / `cash` / `gift_card`),
   and gift-card `brand`.
 - `transactions` — the ledger (signed `amount_cents`, `note`, `occurred_at`,
-  and the actor, set automatically by a trigger).
+  and the actor, set automatically by a trigger). Edits are stamped with
+  `edited_at` / `edited_by` / `edited_by_name` by a second trigger, which also
+  keeps the original author fields from being rewritten. The two rows of a
+  transfer share a `transfer_id`; triggers keep them in step.
 - `invites` — co-parent invite links.
 
 **Views** (both use `security_invoker`, so Row-Level Security applies)
@@ -140,6 +149,9 @@ signed-in users)
   co-parent invites.
 - `set_member_appearance` — set a member's avatar + color. A parent may restyle
   anyone in their household; a kid may restyle only themselves.
+- `transfer_funds` — move money between two of one kid's accounts, atomically,
+  and never more than the source balance. Parents only. Unlike the others it
+  is `SECURITY INVOKER`, so the normal RLS policies also apply to it.
 
 **Security**
 

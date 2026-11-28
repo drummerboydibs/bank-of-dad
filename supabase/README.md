@@ -44,3 +44,48 @@ the view definitions below):
 1. Types regenerated into `src/lib/database.types.ts`.
 2. Frontend built: per-kid color/emoji on Family + KidDetail; account color and
    type/brand pickers on KidDetail.
+
+## Applied migration for #22
+
+| file                                       | issue | what it adds                                                                 |
+| ------------------------------------------ | ----- | ---------------------------------------------------------------------------- |
+| `20261128120000_transaction_edits.sql`     | #22   | `transactions.edited_at` / `.edited_by` / `.edited_by_name`, a `BEFORE UPDATE` trigger that stamps them, and the two display columns on `transactions_with_balance` |
+
+- Editing and deleting use the existing parent-scoped `transactions_update` /
+  `transactions_delete` RLS policies; no new policy was needed.
+- RLS can't limit an UPDATE to certain columns, so `trg_stamp_transaction_edit`
+  copies `created_by`, `created_by_name`, and `created_at` from the old row and
+  sets the edit marker itself. A client can't rewrite the author or forge the
+  marker.
+- `transactions_with_balance` is recreated with `security_invoker = true`, for
+  the same reason as `account_balances` above.
+
+## Applied migration for #23
+
+| file                            | issue | what it adds                                                                                     |
+| ------------------------------- | ----- | ------------------------------------------------------------------------------------------------ |
+| `20261128130000_transfers.sql`  | #23   | `transactions.transfer_id`, the `transfer_funds` RPC, two triggers that keep a transfer's rows in step, and `transfer_id` + `transfer_account_name` on `transactions_with_balance` |
+
+The live history also has a follow-up, `transfers_keep_leg_on_account_delete`,
+whose fix is folded into the file above.
+
+- **Apply after #22's migration.** The view keeps the `edited_*` columns.
+- **A transfer is two ordinary rows** sharing a `transfer_id`, so balances,
+  running balances, and Reports work unchanged.
+- **`transfer_funds` is `SECURITY INVOKER`.** Every read and write it makes
+  goes through the existing RLS policies, on top of its own checks: the caller
+  is a parent, the amount is above $0, the two accounts differ and belong to
+  the same kid, and the amount is no more than the source balance. It locks
+  both account rows (in id order, to avoid deadlocks), so two transfers out of
+  one account can't both pass the balance check.
+- **`trg_guard_transfer_legs`** (BEFORE INSERT/UPDATE) accepts a
+  `transfer_id` only from inside `transfer_funds` (which sets a
+  transaction-local `app.transfer_rpc` flag the REST API can't set), and stops
+  a transfer row from changing its link, account, or direction.
+- **`trg_sync_transfer_legs`** (AFTER UPDATE/DELETE) mirrors amount, date,
+  and note onto the other row, deletes both rows together, and refuses an edit
+  that raises the amount past the source balance. It ignores its own mirrored
+  write (`pg_trigger_depth() > 1`).
+- **Deleting a whole account** keeps the other account's row. FK-cascade
+  triggers fire at the caller's depth, so the sync trigger checks whether the
+  row's account still exists rather than relying on depth.

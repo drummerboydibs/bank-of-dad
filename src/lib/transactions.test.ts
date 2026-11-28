@@ -1,0 +1,214 @@
+import { describe, expect, it } from "vitest";
+import { dateInputToIso } from "./format";
+import {
+  buildTransactionPatch,
+  directionOf,
+  editedLabel,
+  entryTitle,
+  toSignedCents,
+  transferLabel,
+  validateTransfer,
+  type EditableTransaction,
+  type TransactionFormValues,
+} from "./transactions";
+
+describe("toSignedCents", () => {
+  it("keeps money in positive", () => {
+    expect(toSignedCents("in", 500)).toBe(500);
+  });
+  it("makes money out negative", () => {
+    expect(toSignedCents("out", 500)).toBe(-500);
+  });
+  it("ignores the sign of the input amount", () => {
+    expect(toSignedCents("in", -500)).toBe(500);
+    expect(toSignedCents("out", -500)).toBe(-500);
+  });
+});
+
+describe("directionOf", () => {
+  it("reads a negative amount as money out", () => {
+    expect(directionOf(-1)).toBe("out");
+  });
+  it("reads a positive amount as money in", () => {
+    expect(directionOf(1)).toBe("in");
+  });
+});
+
+describe("buildTransactionPatch", () => {
+  const original: EditableTransaction = {
+    amount_cents: -525,
+    note: "Candy",
+    occurred_at: dateInputToIso("2026-11-01"),
+  };
+  // The form as it opens for `original`.
+  const unchanged: TransactionFormValues = {
+    direction: "out",
+    amount: "5.25",
+    date: "2026-11-01",
+    note: "Candy",
+  };
+
+  it("returns an empty patch when nothing changed", () => {
+    expect(buildTransactionPatch(original, unchanged)).toEqual({ ok: true, patch: {} });
+  });
+
+  it("treats a reformatted but equal amount as unchanged", () => {
+    expect(buildTransactionPatch(original, { ...unchanged, amount: "$5.25" })).toEqual({
+      ok: true,
+      patch: {},
+    });
+  });
+
+  it("sends a changed amount with the direction's sign", () => {
+    expect(buildTransactionPatch(original, { ...unchanged, amount: "7" })).toEqual({
+      ok: true,
+      patch: { amount_cents: -700 },
+    });
+  });
+
+  it("flips the sign when the direction changes", () => {
+    expect(buildTransactionPatch(original, { ...unchanged, direction: "in" })).toEqual({
+      ok: true,
+      patch: { amount_cents: 525 },
+    });
+  });
+
+  it("trims the note and stores a blank note as null", () => {
+    expect(buildTransactionPatch(original, { ...unchanged, note: "  Gum  " })).toEqual({
+      ok: true,
+      patch: { note: "Gum" },
+    });
+    expect(buildTransactionPatch(original, { ...unchanged, note: "   " })).toEqual({
+      ok: true,
+      patch: { note: null },
+    });
+  });
+
+  it("does not resend a null note that is still blank", () => {
+    expect(buildTransactionPatch({ ...original, note: null }, { ...unchanged, note: "" })).toEqual({
+      ok: true,
+      patch: {},
+    });
+  });
+
+  it("sends a changed date anchored at local noon", () => {
+    expect(buildTransactionPatch(original, { ...unchanged, date: "2026-11-03" })).toEqual({
+      ok: true,
+      patch: { occurred_at: dateInputToIso("2026-11-03") },
+    });
+  });
+
+  it("rejects a zero or unparseable amount", () => {
+    for (const amount of ["", "0", "0.00", "abc", "1.234"]) {
+      expect(buildTransactionPatch(original, { ...unchanged, amount })).toEqual({
+        ok: false,
+        error: "Enter an amount greater than $0.",
+      });
+    }
+  });
+
+  it("rejects a missing date", () => {
+    expect(buildTransactionPatch(original, { ...unchanged, date: "" })).toEqual({
+      ok: false,
+      error: "Pick a date.",
+    });
+  });
+});
+
+describe("editedLabel", () => {
+  it("is null for an entry that was never edited", () => {
+    expect(editedLabel({ edited_at: null, edited_by_name: null })).toBeNull();
+  });
+  it("names the editor", () => {
+    expect(editedLabel({ edited_at: "2026-11-02T12:00:00Z", edited_by_name: "Mom" })).toBe(
+      "edited by Mom",
+    );
+  });
+  it("falls back to plain 'edited' when the editor is unknown", () => {
+    expect(editedLabel({ edited_at: "2026-11-02T12:00:00Z", edited_by_name: null })).toBe("edited");
+  });
+});
+
+describe("transferLabel", () => {
+  const leg = { note: null, transfer_id: "t-1", transfer_account_name: "Savings" };
+  it("is null for an ordinary entry", () => {
+    expect(transferLabel({ amount_cents: -500, note: null, transfer_id: null })).toBeNull();
+  });
+  it("says where money went on the outgoing side", () => {
+    expect(transferLabel({ ...leg, amount_cents: -500 })).toBe("Transfer to Savings");
+  });
+  it("says where money came from on the incoming side", () => {
+    expect(transferLabel({ ...leg, amount_cents: 500, transfer_account_name: "Spending" })).toBe(
+      "Transfer from Spending",
+    );
+  });
+  it("covers a transfer whose other account was deleted", () => {
+    expect(transferLabel({ ...leg, amount_cents: -500, transfer_account_name: null })).toBe(
+      "Transfer to a deleted account",
+    );
+  });
+});
+
+describe("entryTitle", () => {
+  it("prefers the note", () => {
+    expect(
+      entryTitle({
+        amount_cents: -500,
+        note: "Bike fund",
+        transfer_id: "t",
+        transfer_account_name: "Savings",
+      }),
+    ).toBe("Bike fund");
+  });
+  it("describes a transfer without a note", () => {
+    expect(
+      entryTitle({
+        amount_cents: -500,
+        note: null,
+        transfer_id: "t",
+        transfer_account_name: "Savings",
+      }),
+    ).toBe("Transfer to Savings");
+  });
+  it("falls back to Deposit or Withdrawal", () => {
+    expect(entryTitle({ amount_cents: 500, note: null })).toBe("Deposit");
+    expect(entryTitle({ amount_cents: -500, note: "" })).toBe("Withdrawal");
+  });
+});
+
+describe("validateTransfer", () => {
+  const ok = { toAccountId: "acct-2", amount: "5", date: "2026-11-28", balanceCents: 1000 };
+
+  it("accepts an amount up to the balance", () => {
+    expect(validateTransfer(ok)).toEqual({ ok: true, cents: 500 });
+    expect(validateTransfer({ ...ok, amount: "10.00" })).toEqual({ ok: true, cents: 1000 });
+  });
+  it("requires a destination account", () => {
+    expect(validateTransfer({ ...ok, toAccountId: "" })).toEqual({
+      ok: false,
+      error: "Pick an account to move the money to.",
+    });
+  });
+  it("rejects a zero or unparseable amount", () => {
+    for (const amount of ["", "0", "-5", "abc"]) {
+      expect(validateTransfer({ ...ok, amount }).ok).toBe(false);
+    }
+  });
+  it("rejects more than the balance, naming the balance", () => {
+    expect(validateTransfer({ ...ok, amount: "10.01" })).toEqual({
+      ok: false,
+      error: "That's more than the $10.00 in this account.",
+    });
+  });
+  it("explains an empty or overdrawn account", () => {
+    for (const balanceCents of [0, -250]) {
+      expect(validateTransfer({ ...ok, balanceCents })).toEqual({
+        ok: false,
+        error: "This account has no money to move.",
+      });
+    }
+  });
+  it("requires a date", () => {
+    expect(validateTransfer({ ...ok, date: "" })).toEqual({ ok: false, error: "Pick a date." });
+  });
+});

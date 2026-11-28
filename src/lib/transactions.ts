@@ -1,0 +1,137 @@
+import { formatCents, parseDollarsToCents } from "./money";
+import { dateInputToIso, isoToDateInput } from "./format";
+
+/** Money in (+) or money out (−). Amounts are stored signed. */
+export type Direction = "in" | "out";
+
+/** The editable fields of a ledger entry, as stored. */
+export interface EditableTransaction {
+  amount_cents: number;
+  note: string | null;
+  occurred_at: string;
+}
+
+/** What the edit form holds: the raw strings a parent typed. */
+export interface TransactionFormValues {
+  direction: Direction;
+  amount: string;
+  date: string;
+  note: string;
+}
+
+export type TransactionPatch = Partial<EditableTransaction>;
+
+export type PatchResult = { ok: true; patch: TransactionPatch } | { ok: false; error: string };
+
+/** Apply a direction to an unsigned amount: in -> positive, out -> negative. */
+export function toSignedCents(direction: Direction, cents: number): number {
+  return direction === "in" ? Math.abs(cents) : -Math.abs(cents);
+}
+
+/** The direction of a stored, signed amount. */
+export function directionOf(cents: number): Direction {
+  return cents < 0 ? "out" : "in";
+}
+
+/**
+ * Compare the edit form against the stored entry and return only the fields
+ * that changed. Unchanged fields are left out on purpose: re-sending the same
+ * date would re-anchor it to local noon (which moves it if the entry was made
+ * in another time zone) and would mark the entry "edited" for no reason.
+ */
+export function buildTransactionPatch(
+  original: EditableTransaction,
+  form: TransactionFormValues,
+): PatchResult {
+  const cents = parseDollarsToCents(form.amount);
+  if (cents === null || cents === 0) {
+    return { ok: false, error: "Enter an amount greater than $0." };
+  }
+  if (!form.date) {
+    return { ok: false, error: "Pick a date." };
+  }
+
+  const patch: TransactionPatch = {};
+  const amount = toSignedCents(form.direction, cents);
+  if (amount !== original.amount_cents) patch.amount_cents = amount;
+
+  const note = form.note.trim() || null;
+  if (note !== (original.note ?? null)) patch.note = note;
+
+  if (form.date !== isoToDateInput(original.occurred_at)) {
+    patch.occurred_at = dateInputToIso(form.date);
+  }
+
+  return { ok: true, patch };
+}
+
+/**
+ * The "edited" marker shown in history, e.g. "edited by Mom". Null when the
+ * entry was never edited. Falls back to plain "edited" when the editor's name
+ * wasn't recorded.
+ */
+export function editedLabel(row: {
+  edited_at?: string | null;
+  edited_by_name?: string | null;
+}): string | null {
+  if (!row.edited_at) return null;
+  return row.edited_by_name ? `edited by ${row.edited_by_name}` : "edited";
+}
+
+/** The fields needed to describe a history row. */
+export interface DescribableRow {
+  amount_cents: number;
+  note: string | null;
+  transfer_id?: string | null;
+  transfer_account_name?: string | null;
+}
+
+/**
+ * "Transfer to Savings" or "Transfer from Spending" for one side of a
+ * transfer; null for an ordinary entry. If the other account was deleted, its
+ * name is gone, so say that instead.
+ */
+export function transferLabel(row: DescribableRow): string | null {
+  if (!row.transfer_id) return null;
+  const other = row.transfer_account_name ?? "a deleted account";
+  return row.amount_cents < 0 ? `Transfer to ${other}` : `Transfer from ${other}`;
+}
+
+/** The headline for a history row: its note, or else what kind of entry it is. */
+export function entryTitle(row: DescribableRow): string {
+  return row.note || transferLabel(row) || (row.amount_cents >= 0 ? "Deposit" : "Withdrawal");
+}
+
+export type TransferCheck = { ok: true; cents: number } | { ok: false; error: string };
+
+/**
+ * Check a transfer form before calling transfer_funds. The database enforces
+ * the same rules; this only gives the parent a faster, clearer message.
+ */
+export function validateTransfer(input: {
+  toAccountId: string;
+  amount: string;
+  date: string;
+  balanceCents: number;
+}): TransferCheck {
+  if (!input.toAccountId) {
+    return { ok: false, error: "Pick an account to move the money to." };
+  }
+  const cents = parseDollarsToCents(input.amount);
+  if (cents === null || cents === 0) {
+    return { ok: false, error: "Enter an amount greater than $0." };
+  }
+  if (cents > input.balanceCents) {
+    return {
+      ok: false,
+      error:
+        input.balanceCents > 0
+          ? `That's more than the ${formatCents(input.balanceCents)} in this account.`
+          : "This account has no money to move.",
+    };
+  }
+  if (!input.date) {
+    return { ok: false, error: "Pick a date." };
+  }
+  return { ok: true, cents };
+}

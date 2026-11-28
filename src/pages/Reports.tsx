@@ -5,6 +5,7 @@ import { SelectField, TextField } from "../components/form";
 import { EmptyState, Money, Spinner } from "../components/ui";
 import { formatCents } from "../lib/money";
 import { formatDate } from "../lib/format";
+import { editedLabel } from "../lib/transactions";
 
 interface AccountRow {
   id: string;
@@ -19,6 +20,8 @@ interface LedgerRow {
   occurred_at: string;
   created_by_name: string | null;
   running_balance_cents: number;
+  edited_at: string | null;
+  edited_by_name: string | null;
 }
 
 export default function Reports() {
@@ -73,7 +76,7 @@ export default function Reports() {
       let q = supabase
         .from("transactions_with_balance")
         .select(
-          "id, account_id, amount_cents, note, occurred_at, created_by_name, running_balance_cents",
+          "id, account_id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name",
         )
         .in("account_id", scopedAccountIds)
         .order("occurred_at", { ascending: false })
@@ -240,6 +243,7 @@ export default function Reports() {
                 <p className="truncate text-xs text-slate-500">
                   {formatDate(r.occurred_at)} · {accountName(r.account_id)}
                   {r.created_by_name ? ` · by ${r.created_by_name}` : ""}
+                  {editedLabel(r) ? ` · ${editedLabel(r)}` : ""}
                 </p>
               </div>
               <div className="shrink-0 text-right">

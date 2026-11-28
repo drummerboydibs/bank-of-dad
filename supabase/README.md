@@ -44,3 +44,18 @@ the view definitions below):
 1. Types regenerated into `src/lib/database.types.ts`.
 2. Frontend built: per-kid color/emoji on Family + KidDetail; account color and
    type/brand pickers on KidDetail.
+
+## Applied migration for #22
+
+| file                                       | issue | what it adds                                                                 |
+| ------------------------------------------ | ----- | ---------------------------------------------------------------------------- |
+| `20261128120000_transaction_edits.sql`     | #22   | `transactions.edited_at` / `.edited_by` / `.edited_by_name`, a `BEFORE UPDATE` trigger that stamps them, and the two display columns on `transactions_with_balance` |
+
+- Editing and deleting use the existing parent-scoped `transactions_update` /
+  `transactions_delete` RLS policies; no new policy was needed.
+- RLS can't limit an UPDATE to certain columns, so `trg_stamp_transaction_edit`
+  copies `created_by`, `created_by_name`, and `created_at` from the old row and
+  sets the edit marker itself. A client can't rewrite the author or forge the
+  marker.
+- `transactions_with_balance` is recreated with `security_invoker = true`, for
+  the same reason as `account_balances` above.

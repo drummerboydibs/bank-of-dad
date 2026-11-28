@@ -82,9 +82,10 @@ describe("buildTransactionPatch", () => {
   });
 
   it("does not resend a null note that is still blank", () => {
-    expect(
-      buildTransactionPatch({ ...original, note: null }, { ...unchanged, note: "" }),
-    ).toEqual({ ok: true, patch: {} });
+    expect(buildTransactionPatch({ ...original, note: null }, { ...unchanged, note: "" })).toEqual({
+      ok: true,
+      patch: {},
+    });
   });
 
   it("sends a changed date anchored at local noon", () => {
@@ -121,8 +122,6 @@ describe("editedLabel", () => {
     );
   });
   it("falls back to plain 'edited' when the editor is unknown", () => {
-    expect(editedLabel({ edited_at: "2026-11-02T12:00:00Z", edited_by_name: null })).toBe(
-      "edited",
-    );
+    expect(editedLabel({ edited_at: "2026-11-02T12:00:00Z", edited_by_name: null })).toBe("edited");
   });
 });

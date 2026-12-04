@@ -18,7 +18,9 @@ much entirely by Claude, designed by Dylan.
 ## Features
 
 - **Accounts & ledger** — multiple named accounts per kid; every deposit and
-  withdrawal is logged with a note, the date, and who made it.
+  withdrawal is logged with a note, the date, and who made it. Parents can tap
+  an entry to fix its amount, note, or date, or delete it; edited entries show
+  "edited by …" so kids can see what changed.
 - **Reports** — filter by kid, account, and date range, search by note or
   amount, with a true running balance computed in SQL.
 - **Personalization** — each kid picks an accent color and an emoji (or
@@ -118,7 +120,9 @@ Supabase project ref: `msxjsrfaciwfybbwyxhh` (region `us-east-1`).
   `account_type` (`general` / `savings` / `spending` / `cash` / `gift_card`),
   and gift-card `brand`.
 - `transactions` — the ledger (signed `amount_cents`, `note`, `occurred_at`,
-  and the actor, set automatically by a trigger).
+  and the actor, set automatically by a trigger). Edits are stamped with
+  `edited_at` / `edited_by` / `edited_by_name` by a second trigger, which also
+  keeps the original author fields from being rewritten.
 - `invites` — co-parent invite links.
 
 **Views** (both use `security_invoker`, so Row-Level Security applies)

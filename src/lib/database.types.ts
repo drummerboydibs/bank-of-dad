@@ -178,6 +178,9 @@ export type Database = {
           created_at: string
           created_by: string | null
           created_by_name: string | null
+          edited_at: string | null
+          edited_by: string | null
+          edited_by_name: string | null
           id: string
           note: string | null
           occurred_at: string
@@ -188,6 +191,9 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           created_by_name?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
+          edited_by_name?: string | null
           id?: string
           note?: string | null
           occurred_at?: string
@@ -198,6 +204,9 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           created_by_name?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
+          edited_by_name?: string | null
           id?: string
           note?: string | null
           occurred_at?: string
@@ -251,6 +260,8 @@ export type Database = {
           created_at: string | null
           created_by: string | null
           created_by_name: string | null
+          edited_at: string | null
+          edited_by_name: string | null
           id: string | null
           note: string | null
           occurred_at: string | null

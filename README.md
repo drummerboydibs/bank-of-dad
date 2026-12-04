@@ -18,9 +18,18 @@ much entirely by Claude, designed by Dylan.
 ## Features
 
 - **Accounts & ledger** — multiple named accounts per kid; every deposit and
-  withdrawal is logged with a note, the date, and who made it.
-- **Reports** — filter by kid, account, and date range, search by note or
-  amount, with a true running balance computed in SQL.
+  withdrawal is logged with a note, the date, and who made it. Parents can tap
+  an entry to fix its amount, note, or date, or void it; edited entries show
+  "edited by …" so kids can see what changed. Nothing is ever erased: a voided
+  entry stays in the history, crossed out with "voided by …" and the parent's
+  reason, and stops counting toward the balance.
+- **Transfers** — parents can move money between one kid's accounts (e.g.
+  Spending → Savings). Both sides are written together, and a transfer can't
+  be more than the account's balance. Editing or voiding one side updates the
+  other.
+- **Reports** — filter by kid, account, and date range, search by note, void
+  reason, or amount, with a true running balance computed in SQL. Voided
+  entries show their reason and are left out of the totals.
 - **Personalization** — each kid picks an accent color and an emoji (or
   initials) avatar; accounts can be color-coded and "typed" (savings, spending,
   cash, gift card), with a brand icon for gift cards.
@@ -80,6 +89,19 @@ npm run build      # type-checks and bundles into dist/
 npm run preview    # serve the production build locally
 ```
 
+## Tests
+
+```bash
+npm test           # unit and component tests (vitest)
+npm run test:db    # SQL tests: rebuilds the schema in a scratch Postgres
+```
+
+`npm run test:db` needs a Postgres server you can use as a superuser (it
+creates a throwaway `bank_of_dad_test` database and roles) and the standard
+`PGHOST` / `PGPORT` / `PGUSER` / `PGPASSWORD` variables. It never touches the
+live project. CI (`.github/workflows/ci.yml`) runs both on every pull request.
+See [`supabase/README.md`](supabase/README.md#sql-tests).
+
 ---
 
 ## Deploy to GitHub Pages
@@ -118,7 +140,13 @@ Supabase project ref: `msxjsrfaciwfybbwyxhh` (region `us-east-1`).
   `account_type` (`general` / `savings` / `spending` / `cash` / `gift_card`),
   and gift-card `brand`.
 - `transactions` — the ledger (signed `amount_cents`, `note`, `occurred_at`,
-  and the actor, set automatically by a trigger).
+  and the actor, set automatically by a trigger). Edits are stamped with
+  `edited_at` / `edited_by` / `edited_by_name` by a second trigger, which also
+  keeps the original author fields from being rewritten. The two rows of a
+  transfer share a `transfer_id`; triggers keep them in step. Entries are
+  voided (`voided_at` / `voided_by` / `voided_by_name` / `void_reason`), never
+  deleted: app users have no DELETE access, a void requires a reason, and a
+  voided row can't change again.
 - `invites` — co-parent invite links.
 
 **Views** (both use `security_invoker`, so Row-Level Security applies)
@@ -126,6 +154,8 @@ Supabase project ref: `msxjsrfaciwfybbwyxhh` (region `us-east-1`).
 - `account_balances` — current balance + activity per account.
 - `transactions_with_balance` — the ledger plus a per-account cumulative
   **running balance**, computed in SQL so date/search filters never distort it.
+
+Both leave voided entries out of every balance.
 
 **Edge Function**
 
@@ -140,6 +170,9 @@ signed-in users)
   co-parent invites.
 - `set_member_appearance` — set a member's avatar + color. A parent may restyle
   anyone in their household; a kid may restyle only themselves.
+- `transfer_funds` — move money between two of one kid's accounts, atomically,
+  and never more than the source balance. Parents only. Unlike the others it
+  is `SECURITY INVOKER`, so the normal RLS policies also apply to it.
 
 **Security**
 

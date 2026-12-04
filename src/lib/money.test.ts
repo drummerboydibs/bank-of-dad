@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCents, parseDollarsToCents } from "./money";
+import { centsToInputValue, formatCents, parseDollarsToCents } from "./money";
 
 describe("formatCents", () => {
   it("formats zero", () => {
@@ -52,5 +52,22 @@ describe("parseDollarsToCents", () => {
   });
   it("rejects a lone decimal point", () => {
     expect(parseDollarsToCents(".")).toBeNull();
+  });
+});
+
+describe("centsToInputValue", () => {
+  it("drops the sign so the direction toggle carries it", () => {
+    expect(centsToInputValue(-525)).toBe("5.25");
+  });
+  it("always shows two decimal places", () => {
+    expect(centsToInputValue(500)).toBe("5.00");
+  });
+  it("leaves out thousands separators for easy editing", () => {
+    expect(centsToInputValue(123456)).toBe("1234.56");
+  });
+  it("round-trips through parseDollarsToCents", () => {
+    for (const cents of [1, 99, 100, 1050, 123456]) {
+      expect(parseDollarsToCents(centsToInputValue(cents))).toBe(cents);
+    }
   });
 });

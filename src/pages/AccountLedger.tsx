@@ -1,11 +1,15 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowLeft } from "@fortawesome/free-solid-svg-icons";
+import { faArrowLeft, faRightLeft } from "@fortawesome/free-solid-svg-icons";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { SelectField, TextField } from "../components/form";
 import { AccountGlyph, ColorPicker } from "../components/appearance";
+import { DirectionToggle } from "../components/DirectionToggle";
+import { EditTransactionModal, type EditableEntry } from "../components/EditTransactionModal";
+import { TransferModal } from "../components/TransferModal";
+import { LedgerEntry, type LedgerEntryRow } from "../components/LedgerEntry";
 import { Alert, EmptyState, Modal, Money, Spinner } from "../components/ui";
 import {
   ACCOUNT_TYPE_OPTIONS,
@@ -14,24 +18,19 @@ import {
   DEFAULT_COLOR_KEY,
   cardTint,
 } from "../lib/appearance";
-import { formatCents, parseDollarsToCents } from "../lib/money";
-import { formatDate, todayInputValue } from "../lib/format";
+import { parseDollarsToCents } from "../lib/money";
+import { dateInputToIso, todayInputValue } from "../lib/format";
+import { toSignedCents, type Direction } from "../lib/transactions";
 
 interface AccountInfo {
   name: string;
+  kid_user_id: string;
   balance_cents: number;
   color: string | null;
   account_type: string | null;
   brand: string | null;
 }
-interface LedgerRow {
-  id: string;
-  amount_cents: number;
-  note: string | null;
-  occurred_at: string;
-  created_by_name: string | null;
-  running_balance_cents: number;
-}
+type LedgerRow = LedgerEntryRow;
 
 export default function AccountLedger() {
   const { accountId = "" } = useParams();
@@ -41,18 +40,28 @@ export default function AccountLedger() {
   const [rows, setRows] = useState<LedgerRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [showEdit, setShowEdit] = useState(false);
+  const [editing, setEditing] = useState<EditableEntry | null>(null);
+  const [showTransfer, setShowTransfer] = useState(false);
 
+  // After an entry is edited or voided, focus moves to its row once the list
+  // reloads (see the effect below).
+  const focusAfterLoad = useRef<string | null>(null);
+
+  // Refreshes in place. Only the first load replaces the page with a
+  // spinner: swapping it out after a save would unmount the element that had
+  // focus, dropping keyboard and screen-reader users at the top of the page.
   async function load() {
-    setLoading(true);
     const [{ data: acc }, { data: tx }] = await Promise.all([
       supabase
         .from("account_balances")
-        .select("name, balance_cents, color, account_type, brand")
+        .select("name, kid_user_id, balance_cents, color, account_type, brand")
         .eq("account_id", accountId)
         .maybeSingle(),
       supabase
         .from("transactions_with_balance")
-        .select("id, amount_cents, note, occurred_at, created_by_name, running_balance_cents")
+        .select(
+          "id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name, transfer_id, transfer_account_name, voided_at, voided_by_name, void_reason",
+        )
         .eq("account_id", accountId)
         .order("occurred_at", { ascending: false })
         .order("created_at", { ascending: false }),
@@ -63,9 +72,19 @@ export default function AccountLedger() {
   }
 
   useEffect(() => {
+    setLoading(true);
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId]);
+
+  // A voided row stops being a button, so the dialog can't hand focus back to
+  // it. Focus the row itself, which now reads "voided by …" and the reason.
+  useEffect(() => {
+    const id = focusAfterLoad.current;
+    if (!id) return;
+    focusAfterLoad.current = null;
+    document.getElementById(entryElementId(id))?.focus();
+  }, [rows]);
 
   if (loading)
     return (
@@ -110,7 +129,32 @@ export default function AccountLedger() {
         )}
       </div>
 
+      {isParent && (
+        <button
+          type="button"
+          className="btn btn-secondary w-full"
+          aria-haspopup="dialog"
+          onClick={() => setShowTransfer(true)}
+        >
+          <FontAwesomeIcon icon={faRightLeft} aria-hidden="true" />
+          Transfer to another account
+        </button>
+      )}
+
       {isParent && <AddMoneyForm accountId={accountId} onAdded={load} />}
+
+      {isParent && showTransfer && (
+        <TransferModal
+          from={{
+            account_id: accountId,
+            name: account.name,
+            balance_cents: account.balance_cents,
+            kid_user_id: account.kid_user_id,
+          }}
+          onClose={() => setShowTransfer(false)}
+          onTransferred={load}
+        />
+      )}
 
       {isParent && (
         <EditAccountModal
@@ -122,7 +166,22 @@ export default function AccountLedger() {
         />
       )}
 
+      {isParent && editing && (
+        <EditTransactionModal
+          key={editing.id}
+          entry={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            focusAfterLoad.current = editing.id;
+            load();
+          }}
+        />
+      )}
+
       <h2 className="font-semibold">History</h2>
+      {isParent && rows.length > 0 && (
+        <p className="-mt-2 text-xs text-slate-500">Tap an entry to edit or void it.</p>
+      )}
       {rows.length === 0 ? (
         <EmptyState title="No transactions yet">
           {isParent ? "Add money above to get started." : "Nothing here yet."}
@@ -130,20 +189,37 @@ export default function AccountLedger() {
       ) : (
         <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
           {rows.map((r) => (
-            <li key={r.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">
-                  {r.note || (r.amount_cents >= 0 ? "Deposit" : "Withdrawal")}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {formatDate(r.occurred_at)}
-                  {r.created_by_name ? ` · by ${r.created_by_name}` : ""}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <Money cents={r.amount_cents} signed className="font-semibold" />
-                <p className="text-xs text-slate-500">bal {formatCents(r.running_balance_cents)}</p>
-              </div>
+            <li key={r.id}>
+              {/* Voided entries are final, so only live ones open the editor. */}
+              {isParent && !r.voided_at ? (
+                <button
+                  type="button"
+                  id={entryElementId(r.id)}
+                  aria-haspopup="dialog"
+                  className="w-full px-4 py-3 text-left hover:bg-slate-50 focus-visible:bg-slate-50"
+                  onClick={() =>
+                    setEditing({
+                      id: r.id,
+                      amount_cents: r.amount_cents,
+                      note: r.note,
+                      occurred_at: r.occurred_at,
+                      transfer_id: r.transfer_id,
+                      transfer_account_name: r.transfer_account_name,
+                    })
+                  }
+                >
+                  <LedgerEntry row={r} editable />
+                </button>
+              ) : (
+                // tabIndex -1: focusable by the page after a void, but not a Tab stop.
+                <div
+                  id={entryElementId(r.id)}
+                  tabIndex={-1}
+                  className="px-4 py-3 focus-visible:bg-slate-50"
+                >
+                  <LedgerEntry row={r} />
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -152,8 +228,12 @@ export default function AccountLedger() {
   );
 }
 
+function entryElementId(transactionId: string) {
+  return `entry-${transactionId}`;
+}
+
 function AddMoneyForm({ accountId, onAdded }: { accountId: string; onAdded: () => void }) {
-  const [direction, setDirection] = useState<"in" | "out">("in");
+  const [direction, setDirection] = useState<Direction>("in");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(todayInputValue());
@@ -169,14 +249,11 @@ function AddMoneyForm({ accountId, onAdded }: { accountId: string; onAdded: () =
       return;
     }
     setBusy(true);
-    const signed = direction === "in" ? cents : -cents;
-    // Anchor at local noon so the calendar date never shifts across time zones.
-    const occurredAt = new Date(`${date}T12:00:00`).toISOString();
     const { error } = await supabase.from("transactions").insert({
       account_id: accountId,
-      amount_cents: signed,
+      amount_cents: toSignedCents(direction, cents),
       note: note.trim() || null,
-      occurred_at: occurredAt,
+      occurred_at: dateInputToIso(date),
     });
     setBusy(false);
     if (error) {
@@ -193,24 +270,7 @@ function AddMoneyForm({ accountId, onAdded }: { accountId: string; onAdded: () =
   return (
     <form onSubmit={onSubmit} className="card space-y-3">
       {error && <Alert>{error}</Alert>}
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          aria-pressed={direction === "in"}
-          onClick={() => setDirection("in")}
-          className={`btn ${direction === "in" ? "btn-primary" : "btn-secondary"}`}
-        >
-          + Money in
-        </button>
-        <button
-          type="button"
-          aria-pressed={direction === "out"}
-          onClick={() => setDirection("out")}
-          className={`btn ${direction === "out" ? "btn-danger" : "btn-secondary"}`}
-        >
-          – Money out
-        </button>
-      </div>
+      <DirectionToggle value={direction} onChange={setDirection} />
       <div className="grid grid-cols-2 gap-2">
         <TextField
           label="Amount"
@@ -231,6 +291,7 @@ function AddMoneyForm({ accountId, onAdded }: { accountId: string; onAdded: () =
         label="Note"
         value={note}
         onChange={(e) => setNote(e.target.value)}
+        maxLength={280}
         placeholder="e.g. Allowance, Chores, Spent at store"
       />
       <button className="btn btn-primary w-full" disabled={busy}>

@@ -3,22 +3,16 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { SelectField, TextField } from "../components/form";
 import { EmptyState, Money, Spinner } from "../components/ui";
-import { formatCents } from "../lib/money";
-import { formatDate } from "../lib/format";
+import { LedgerEntry, type LedgerEntryRow } from "../components/LedgerEntry";
+import { matchesSearch, sumEntries } from "../lib/transactions";
 
 interface AccountRow {
   id: string;
   name: string;
   kid_user_id: string;
 }
-interface LedgerRow {
-  id: string;
+interface LedgerRow extends LedgerEntryRow {
   account_id: string;
-  amount_cents: number;
-  note: string | null;
-  occurred_at: string;
-  created_by_name: string | null;
-  running_balance_cents: number;
 }
 
 export default function Reports() {
@@ -73,7 +67,7 @@ export default function Reports() {
       let q = supabase
         .from("transactions_with_balance")
         .select(
-          "id, account_id, amount_cents, note, occurred_at, created_by_name, running_balance_cents",
+          "id, account_id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name, transfer_id, transfer_account_name, voided_at, voided_by_name, void_reason",
         )
         .in("account_id", scopedAccountIds)
         .order("occurred_at", { ascending: false })
@@ -88,28 +82,15 @@ export default function Reports() {
 
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "Account";
 
-  // Client-side search across notes and amounts (small data; keeps it simple).
+  // Client-side search across notes, void reasons, and amounts (small data;
+  // keeps it simple).
   const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return rows;
-    return rows.filter((r) => {
-      const noteMatch = (r.note ?? "").toLowerCase().includes(term);
-      const amountMatch =
-        formatCents(r.amount_cents).toLowerCase().includes(term) ||
-        (Math.abs(r.amount_cents) / 100).toFixed(2).includes(term);
-      return noteMatch || amountMatch;
-    });
+    if (!search.trim()) return rows;
+    return rows.filter((r) => matchesSearch(r, search));
   }, [rows, search]);
 
-  const totals = useMemo(() => {
-    let inc = 0;
-    let out = 0;
-    for (const r of visible) {
-      if (r.amount_cents >= 0) inc += r.amount_cents;
-      else out += r.amount_cents;
-    }
-    return { inc, out, net: inc + out };
-  }, [visible]);
+  // Voided entries stay in the list but don't count, like the balances.
+  const totals = useMemo(() => sumEntries(visible), [visible]);
 
   const accountOptions = useMemo(() => {
     if (isParent && kidFilter !== "all")
@@ -190,7 +171,7 @@ export default function Reports() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search notes or amounts"
+          placeholder="Notes, void reasons, or amounts"
         />
         {hasFilters && (
           <button
@@ -232,20 +213,8 @@ export default function Reports() {
       ) : (
         <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
           {visible.map((r) => (
-            <li key={r.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">
-                  {r.note || (r.amount_cents >= 0 ? "Deposit" : "Withdrawal")}
-                </p>
-                <p className="truncate text-xs text-slate-500">
-                  {formatDate(r.occurred_at)} · {accountName(r.account_id)}
-                  {r.created_by_name ? ` · by ${r.created_by_name}` : ""}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <Money cents={r.amount_cents} signed className="font-semibold" />
-                <p className="text-xs text-slate-500">bal {formatCents(r.running_balance_cents)}</p>
-              </div>
+            <li key={r.id} className="px-4 py-3">
+              <LedgerEntry row={r} accountName={accountName(r.account_id)} />
             </li>
           ))}
         </ul>

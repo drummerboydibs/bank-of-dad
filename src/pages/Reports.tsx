@@ -4,8 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { SelectField, TextField } from "../components/form";
 import { EmptyState, Money, Spinner } from "../components/ui";
 import { LedgerEntry, type LedgerEntryRow } from "../components/LedgerEntry";
-import { formatCents } from "../lib/money";
-import { entryTitle, sumEntries, transferLabel } from "../lib/transactions";
+import { matchesSearch, sumEntries } from "../lib/transactions";
 
 interface AccountRow {
   id: string;
@@ -68,7 +67,7 @@ export default function Reports() {
       let q = supabase
         .from("transactions_with_balance")
         .select(
-          "id, account_id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name, transfer_id, transfer_account_name, voided_at, voided_by_name",
+          "id, account_id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name, transfer_id, transfer_account_name, voided_at, voided_by_name, void_reason",
         )
         .in("account_id", scopedAccountIds)
         .order("occurred_at", { ascending: false })
@@ -83,20 +82,11 @@ export default function Reports() {
 
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "Account";
 
-  // Client-side search across notes and amounts (small data; keeps it simple).
+  // Client-side search across notes, void reasons, and amounts (small data;
+  // keeps it simple).
   const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return rows;
-    return rows.filter((r) => {
-      // Match the title as shown, so "transfer" finds transfers without a note.
-      const noteMatch =
-        entryTitle(r).toLowerCase().includes(term) ||
-        (transferLabel(r) ?? "").toLowerCase().includes(term);
-      const amountMatch =
-        formatCents(r.amount_cents).toLowerCase().includes(term) ||
-        (Math.abs(r.amount_cents) / 100).toFixed(2).includes(term);
-      return noteMatch || amountMatch;
-    });
+    if (!search.trim()) return rows;
+    return rows.filter((r) => matchesSearch(r, search));
   }, [rows, search]);
 
   // Voided entries stay in the list but don't count, like the balances.
@@ -181,7 +171,7 @@ export default function Reports() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search notes or amounts"
+          placeholder="Notes, void reasons, or amounts"
         />
         {hasFilters && (
           <button

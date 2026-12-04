@@ -110,6 +110,24 @@ export function sumEntries(rows: { amount_cents: number; voided_at?: string | nu
   return { inc, out, net: inc + out };
 }
 
+/** Longest void reason the database accepts. */
+export const VOID_REASON_MAX = 280;
+
+export type VoidReasonCheck = { ok: true; reason: string } | { ok: false; error: string };
+
+/**
+ * Check the reason a parent gives for voiding an entry. The database applies
+ * the same rule (trg_guard_voids); this gives the message before the request.
+ */
+export function validateVoidReason(input: string): VoidReasonCheck {
+  const reason = input.trim();
+  if (!reason) return { ok: false, error: "Give a reason for voiding this entry." };
+  if (reason.length > VOID_REASON_MAX) {
+    return { ok: false, error: `Keep the reason to ${VOID_REASON_MAX} characters or fewer.` };
+  }
+  return { ok: true, reason };
+}
+
 /** The fields needed to describe a history row. */
 export interface DescribableRow {
   amount_cents: number;
@@ -166,4 +184,26 @@ export function validateTransfer(input: {
     return { ok: false, error: "Pick a date." };
   }
   return { ok: true, cents };
+}
+
+/**
+ * Does a history row match a Reports search? Matches the title as shown (so
+ * "transfer" finds transfers without a note), the transfer label, a void's
+ * reason, and the amount typed with or without "$".
+ */
+export function matchesSearch(
+  row: DescribableRow & { void_reason?: string | null },
+  search: string,
+): boolean {
+  const term = search.trim().toLowerCase();
+  if (!term) return true;
+  const text = [entryTitle(row), transferLabel(row), row.void_reason]
+    .filter(Boolean)
+    .join("\n")
+    .toLowerCase();
+  return (
+    text.includes(term) ||
+    formatCents(row.amount_cents).toLowerCase().includes(term) ||
+    (Math.abs(row.amount_cents) / 100).toFixed(2).includes(term)
+  );
 }

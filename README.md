@@ -21,14 +21,15 @@ much entirely by Claude, designed by Dylan.
   withdrawal is logged with a note, the date, and who made it. Parents can tap
   an entry to fix its amount, note, or date, or void it; edited entries show
   "edited by …" so kids can see what changed. Nothing is ever erased: a voided
-  entry stays in the history, crossed out with "voided by …", and stops
-  counting toward the balance.
+  entry stays in the history, crossed out with "voided by …" and the parent's
+  reason, and stops counting toward the balance.
 - **Transfers** — parents can move money between one kid's accounts (e.g.
   Spending → Savings). Both sides are written together, and a transfer can't
   be more than the account's balance. Editing or voiding one side updates the
   other.
-- **Reports** — filter by kid, account, and date range, search by note or
-  amount, with a true running balance computed in SQL.
+- **Reports** — filter by kid, account, and date range, search by note, void
+  reason, or amount, with a true running balance computed in SQL. Voided
+  entries show their reason and are left out of the totals.
 - **Personalization** — each kid picks an accent color and an emoji (or
   initials) avatar; accounts can be color-coded and "typed" (savings, spending,
   cash, gift card), with a brand icon for gift cards.
@@ -130,8 +131,9 @@ Supabase project ref: `msxjsrfaciwfybbwyxhh` (region `us-east-1`).
   `edited_at` / `edited_by` / `edited_by_name` by a second trigger, which also
   keeps the original author fields from being rewritten. The two rows of a
   transfer share a `transfer_id`; triggers keep them in step. Entries are
-  voided (`voided_at` / `voided_by` / `voided_by_name`), never deleted: app
-  users have no DELETE access, and a voided row can't change again.
+  voided (`voided_at` / `voided_by` / `voided_by_name` / `void_reason`), never
+  deleted: app users have no DELETE access, a void requires a reason, and a
+  voided row can't change again.
 - `invites` — co-parent invite links.
 
 **Views** (both use `security_invoker`, so Row-Level Security applies)

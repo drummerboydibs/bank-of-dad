@@ -14,12 +14,14 @@ const deposit: LedgerEntryRow = {
   edited_by_name: null,
   voided_at: null,
   voided_by_name: null,
+  void_reason: null,
 };
 
 const voided: LedgerEntryRow = {
   ...deposit,
   voided_at: "2026-11-02T12:00:00Z",
   voided_by_name: "Mom",
+  void_reason: "Entered twice",
 };
 
 describe("LedgerEntry", () => {
@@ -39,6 +41,19 @@ describe("LedgerEntry", () => {
     expect(screen.getByText("+$5.00")).not.toHaveClass("text-green-800");
     // Screen readers don't announce strikethrough, so the words carry it.
     expect(screen.getByText("Nov 1, 2026 · by Dad · voided by Mom")).toBeInTheDocument();
+  });
+
+  it("shows why the entry was voided, not crossed out", () => {
+    render(<LedgerEntry row={voided} />);
+    const reason = screen.getByText("Reason: Entered twice");
+    expect(reason).not.toHaveClass("line-through");
+  });
+
+  it("shows no reason line on an entry that counts", () => {
+    // A stray reason on a row that isn't voided can't happen in the database,
+    // but the row still shouldn't claim a void.
+    render(<LedgerEntry row={{ ...deposit, void_reason: "stray" }} />);
+    expect(screen.queryByText(/^Reason:/)).not.toBeInTheDocument();
   });
 
   it("hides the running balance on a voided entry", () => {

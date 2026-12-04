@@ -131,3 +131,30 @@ changes two error messages in `app.guard_transfer_legs` from "Delete it…" to
   a void that also changes the amount is refused; a kid can't void; a delete
   is "permission denied"; voiding one transfer side voids both; balances and
   `transfer_funds` ignore voided rows; deleting an account still cascades.
+
+## Applied migration for void reasons
+
+| file                               | issue     | what it adds                                                                                                 |
+| ---------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
+| `20261204130000_void_reasons.sql`  | #22 / #23 | `transactions.void_reason`, required on every void, copied to a transfer's other side, and shown in the ledger view |
+
+- **Apply after `20261204120000_void_entries.sql`.**
+- **`trg_guard_voids`** now trims the reason and refuses a void without one
+  ("Give a reason for voiding this entry.") or with more than 280 characters.
+  On a row that isn't voided it clears `void_reason`, so a reason can't be
+  attached without a void.
+- **`transactions_void_reason_check`** backs the trigger up: a row has a
+  reason exactly when it is voided. It spells out `void_reason is not null`
+  because a CHECK passes when its expression is NULL, and
+  `char_length(NULL)` is NULL, not false. The first rollback test caught
+  this.
+- **`trg_sync_transfer_legs`** copies the reason when it voids the other side
+  of a transfer.
+- **`transactions_with_balance`** adds `void_reason` (still
+  `security_invoker = true`).
+- **Rollback-tested on the live database** before applying: no reason, a
+  blank reason, and 281 characters are refused; a reason without a void is
+  cleared; a void's reason is trimmed and shown in the view with the parent's
+  name; both sides of a transfer get the reason; a kid can't void; and with
+  the trigger turned off, the constraint alone refuses a void without a
+  reason and a reason without a void.

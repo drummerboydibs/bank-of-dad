@@ -54,7 +54,7 @@ export default function AccountLedger() {
       supabase
         .from("transactions_with_balance")
         .select(
-          "id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name, transfer_id, transfer_account_name, voided_at, voided_by_name",
+          "id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name, transfer_id, transfer_account_name, voided_at, voided_by_name, void_reason",
         )
         .eq("account_id", accountId)
         .order("occurred_at", { ascending: false })

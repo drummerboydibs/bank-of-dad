@@ -116,30 +116,61 @@ describe("EditTransactionModal", () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it("asks for confirmation before voiding", async () => {
+  it("asks for a reason and confirmation before voiding", async () => {
     const { onClose, onSaved, user } = setup();
     await user.click(screen.getByRole("button", { name: "Void entry" }));
     expect(db.update).not.toHaveBeenCalled();
     expect(screen.getByText(/stays in the history, crossed out/)).toHaveTextContent(
       "can't be undone",
     );
+    // Focus moves to the reason, since the button that had it is gone.
+    const reason = screen.getByLabelText("Reason");
+    expect(reason).toHaveFocus();
+    expect(reason).toBeRequired();
 
+    await user.type(reason, "  Entered twice  ");
     await user.click(screen.getByRole("button", { name: "Yes, void" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    // Only the void flag is sent; the database stamps who and when.
-    expect(db.update).toHaveBeenCalledWith({ voided_at: expect.any(String) });
+    // The void flag and the trimmed reason; the database stamps who and when.
+    expect(db.update).toHaveBeenCalledWith({
+      voided_at: expect.any(String),
+      void_reason: "Entered twice",
+    });
     expect(db.eq).toHaveBeenCalledWith("id", "tx-1");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("won't void without a reason", async () => {
+    const { onSaved, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Void entry" }));
+    await user.type(screen.getByLabelText("Reason"), "   ");
+    await user.click(screen.getByRole("button", { name: "Yes, void" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Give a reason for voiding this entry.");
+    expect(db.update).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("voids when Enter is pressed in the reason field", async () => {
+    const { onSaved, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Void entry" }));
+    await user.type(screen.getByLabelText("Reason"), "Refunded{Enter}");
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(db.update).toHaveBeenCalledWith({
+      voided_at: expect.any(String),
+      void_reason: "Refunded",
+    });
   });
 
   it("doesn't send unsaved form changes along with a void", async () => {
     const { onSaved, user } = setup();
     await user.type(screen.getByLabelText("Note"), " and gum");
     await user.click(screen.getByRole("button", { name: "Void entry" }));
+    await user.type(screen.getByLabelText("Reason"), "Entered twice");
     await user.click(screen.getByRole("button", { name: "Yes, void" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(db.update).toHaveBeenCalledTimes(1);
-    expect(Object.keys(db.update.mock.calls[0][0])).toEqual(["voided_at"]);
+    expect(Object.keys(db.update.mock.calls[0][0]).sort()).toEqual(["void_reason", "voided_at"]);
   });
 
   it("lets the parent back out of a void", async () => {
@@ -147,6 +178,7 @@ describe("EditTransactionModal", () => {
     await user.click(screen.getByRole("button", { name: "Void entry" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("button", { name: "Void entry" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
     expect(db.update).not.toHaveBeenCalled();
   });
 
@@ -157,6 +189,7 @@ describe("EditTransactionModal", () => {
     });
     const { onClose, onSaved, user } = setup();
     await user.click(screen.getByRole("button", { name: "Void entry" }));
+    await user.type(screen.getByLabelText("Reason"), "Entered twice");
     await user.click(screen.getByRole("button", { name: "Yes, void" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("This entry was voided");
@@ -198,11 +231,15 @@ describe("EditTransactionModal for one side of a transfer", () => {
     expect(
       screen.getByText(/Both sides \(here and in Savings\) stay in the history/),
     ).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Reason"), "Wrong account");
     await user.click(screen.getByRole("button", { name: "Yes, void" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    // One update: the database voids the Savings side to match.
+    // One update: the database voids the Savings side with the same reason.
     expect(db.update).toHaveBeenCalledTimes(1);
-    expect(db.update).toHaveBeenCalledWith({ voided_at: expect.any(String) });
+    expect(db.update).toHaveBeenCalledWith({
+      voided_at: expect.any(String),
+      void_reason: "Wrong account",
+    });
   });
 
   it("uses the single-entry wording when the other account is gone", async () => {

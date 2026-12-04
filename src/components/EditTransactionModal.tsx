@@ -7,6 +7,8 @@ import {
   buildTransactionPatch,
   directionOf,
   transferLabel,
+  validateVoidReason,
+  VOID_REASON_MAX,
   type Direction,
   type EditableTransaction,
 } from "../lib/transactions";
@@ -50,6 +52,7 @@ export function EditTransactionModal({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmVoid, setConfirmVoid] = useState(false);
+  const [voidReason, setVoidReason] = useState("");
 
   // A transfer's two sides stay in step in the database: editing this side
   // updates the other one, and voiding it voids both. Its direction is fixed,
@@ -72,10 +75,21 @@ export function EditTransactionModal({
     await save(result.patch);
   }
 
-  function voidEntry() {
+  async function onVoidSubmit(e: FormEvent) {
+    e.preventDefault();
     setError(null);
+    const result = validateVoidReason(voidReason);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
     // The database replaces this time with its own clock.
-    return save({ voided_at: new Date().toISOString() });
+    await save({ voided_at: new Date().toISOString(), void_reason: result.reason });
+  }
+
+  function openVoid() {
+    setError(null);
+    setConfirmVoid(true);
   }
 
   async function save(patch: TransactionUpdate) {
@@ -105,7 +119,8 @@ export function EditTransactionModal({
     <Modal open onClose={onClose} title={transfer ? "Edit transfer" : "Edit entry"}>
       <div className="space-y-5">
         <form onSubmit={onSubmit} className="space-y-3">
-          {error && <Alert>{error}</Alert>}
+          {/* While voiding, errors show next to the reason instead. */}
+          {error && !confirmVoid && <Alert>{error}</Alert>}
           {transfer ? (
             <Alert kind="info">
               {transfer}.{" "}
@@ -147,20 +162,31 @@ export function EditTransactionModal({
 
         <div className="border-t border-slate-200 pt-4">
           {!confirmVoid ? (
-            <button
-              type="button"
-              className="btn btn-danger w-full"
-              onClick={() => setConfirmVoid(true)}
-            >
+            <button type="button" className="btn btn-danger w-full" onClick={openVoid}>
               {transfer ? "Void transfer" : "Void entry"}
             </button>
           ) : (
-            <div className="space-y-2">
+            // noValidate: the reason is checked by validateVoidReason, which
+            // shows its message in an Alert rather than a browser bubble.
+            <form onSubmit={onVoidSubmit} noValidate className="space-y-3">
               <p className="text-sm text-slate-600">
                 {transfer && otherSide
                   ? `Void this transfer? Both sides (here and in ${otherSide}) stay in the history, crossed out, and stop counting toward the balances. This can't be undone.`
                   : "Void this entry? It stays in the history, crossed out, and stops counting toward the balance. This can't be undone."}
               </p>
+              {error && <Alert>{error}</Alert>}
+              <TextField
+                label="Reason"
+                hint="Shown with the crossed-out entry, to parents and kids."
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                maxLength={VOID_REASON_MAX}
+                placeholder="e.g. Entered twice"
+                required
+                // The "Void" button that had focus is gone; move focus to the
+                // field the parent needs next, so it isn't lost.
+                autoFocus
+              />
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -169,16 +195,11 @@ export function EditTransactionModal({
                 >
                   Cancel
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-danger flex-1"
-                  onClick={voidEntry}
-                  disabled={busy}
-                >
+                <button type="submit" className="btn btn-danger flex-1" disabled={busy}>
                   {busy ? <Spinner /> : "Yes, void"}
                 </button>
               </div>
-            </div>
+            </form>
           )}
         </div>
       </div>

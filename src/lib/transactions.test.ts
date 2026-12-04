@@ -5,11 +5,14 @@ import {
   directionOf,
   editedLabel,
   entryTitle,
+  matchesSearch,
   sumEntries,
   toSignedCents,
   transferLabel,
   validateTransfer,
+  validateVoidReason,
   voidedLabel,
+  VOID_REASON_MAX,
   type EditableTransaction,
   type TransactionFormValues,
 } from "./transactions";
@@ -146,6 +149,30 @@ describe("voidedLabel", () => {
   });
 });
 
+describe("validateVoidReason", () => {
+  it("trims the reason", () => {
+    expect(validateVoidReason("  Entered twice  ")).toEqual({ ok: true, reason: "Entered twice" });
+  });
+  it("requires a reason", () => {
+    for (const input of ["", "   ", "\n\t"]) {
+      expect(validateVoidReason(input)).toEqual({
+        ok: false,
+        error: "Give a reason for voiding this entry.",
+      });
+    }
+  });
+  it("accepts the longest reason the database takes, and no longer", () => {
+    expect(validateVoidReason("x".repeat(VOID_REASON_MAX)).ok).toBe(true);
+    expect(validateVoidReason("x".repeat(VOID_REASON_MAX + 1))).toEqual({
+      ok: false,
+      error: "Keep the reason to 280 characters or fewer.",
+    });
+  });
+  it("measures the length after trimming", () => {
+    expect(validateVoidReason(`  ${"x".repeat(VOID_REASON_MAX)}  `).ok).toBe(true);
+  });
+});
+
 describe("sumEntries", () => {
   it("splits money in from money out", () => {
     expect(
@@ -248,5 +275,38 @@ describe("validateTransfer", () => {
   });
   it("requires a date", () => {
     expect(validateTransfer({ ...ok, date: "" })).toEqual({ ok: false, error: "Pick a date." });
+  });
+});
+
+describe("matchesSearch", () => {
+  const candy = { amount_cents: -525, note: "Candy" };
+  const transfer = {
+    amount_cents: -1000,
+    note: null,
+    transfer_id: "t-1",
+    transfer_account_name: "Savings",
+  };
+  const voided = { amount_cents: 2000, note: "Allowance", void_reason: "Entered twice" };
+
+  it("matches everything for a blank search", () => {
+    expect(matchesSearch(candy, "  ")).toBe(true);
+  });
+  it("matches the note, ignoring case", () => {
+    expect(matchesSearch(candy, "CANDY")).toBe(true);
+    expect(matchesSearch(candy, "gum")).toBe(false);
+  });
+  it("matches a transfer by its label", () => {
+    expect(matchesSearch(transfer, "transfer to sav")).toBe(true);
+    expect(matchesSearch({ ...transfer, note: "Bike fund" }, "savings")).toBe(true);
+  });
+  it("matches a void's reason", () => {
+    expect(matchesSearch(voided, "twice")).toBe(true);
+    expect(matchesSearch({ ...voided, void_reason: null }, "twice")).toBe(false);
+  });
+  it("matches the amount with or without a dollar sign", () => {
+    expect(matchesSearch(candy, "5.25")).toBe(true);
+    expect(matchesSearch(candy, "$5.25")).toBe(true);
+    expect(matchesSearch(candy, "-$5")).toBe(true);
+    expect(matchesSearch(candy, "6.00")).toBe(false);
   });
 });

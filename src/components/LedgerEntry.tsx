@@ -21,14 +21,16 @@ export interface LedgerEntryRow extends DescribableRow {
   edited_by_name: string | null;
   voided_at: string | null;
   voided_by_name: string | null;
+  void_reason: string | null;
 }
 
 /**
  * The content of one history row, shared by an account's page and Reports.
  * A voided entry is crossed out and labeled "voided by …" in text, since a
- * line-through alone isn't announced by screen readers. Its running balance is
- * hidden: the entry adds nothing, so the number would only repeat the row
- * below it.
+ * line-through alone isn't announced by screen readers, with the parent's
+ * reason on its own line (not crossed out: it's current information). Its
+ * running balance is hidden: the entry adds nothing, so the number would only
+ * repeat the row below it.
  */
 export function LedgerEntry({
   row,
@@ -70,6 +72,9 @@ export function LedgerEntry({
           </span>
         </p>
         <p className="text-xs text-slate-500">{details.join(" · ")}</p>
+        {voided && row.void_reason && (
+          <p className="mt-0.5 break-words text-xs text-slate-600">Reason: {row.void_reason}</p>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-3">
         <div className="text-right">

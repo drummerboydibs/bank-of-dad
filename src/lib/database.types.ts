@@ -188,6 +188,7 @@ export type Database = {
           voided_at: string | null
           voided_by: string | null
           voided_by_name: string | null
+          void_reason: string | null
         }
         Insert: {
           account_id: string
@@ -205,6 +206,7 @@ export type Database = {
           voided_at?: string | null
           voided_by?: string | null
           voided_by_name?: string | null
+          void_reason?: string | null
         }
         Update: {
           account_id?: string
@@ -222,6 +224,7 @@ export type Database = {
           voided_at?: string | null
           voided_by?: string | null
           voided_by_name?: string | null
+          void_reason?: string | null
         }
         Relationships: [
           {
@@ -282,6 +285,7 @@ export type Database = {
           transfer_id: string | null
           voided_at: string | null
           voided_by_name: string | null
+          void_reason: string | null
         }
         Relationships: [
           {

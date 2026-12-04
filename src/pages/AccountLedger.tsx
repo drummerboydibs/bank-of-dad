@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faRightLeft } from "@fortawesome/free-solid-svg-icons";
@@ -43,8 +43,14 @@ export default function AccountLedger() {
   const [editing, setEditing] = useState<EditableEntry | null>(null);
   const [showTransfer, setShowTransfer] = useState(false);
 
+  // After an entry is edited or voided, focus moves to its row once the list
+  // reloads (see the effect below).
+  const focusAfterLoad = useRef<string | null>(null);
+
+  // Refreshes in place. Only the first load replaces the page with a
+  // spinner: swapping it out after a save would unmount the element that had
+  // focus, dropping keyboard and screen-reader users at the top of the page.
   async function load() {
-    setLoading(true);
     const [{ data: acc }, { data: tx }] = await Promise.all([
       supabase
         .from("account_balances")
@@ -66,9 +72,19 @@ export default function AccountLedger() {
   }
 
   useEffect(() => {
+    setLoading(true);
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId]);
+
+  // A voided row stops being a button, so the dialog can't hand focus back to
+  // it. Focus the row itself, which now reads "voided by …" and the reason.
+  useEffect(() => {
+    const id = focusAfterLoad.current;
+    if (!id) return;
+    focusAfterLoad.current = null;
+    document.getElementById(entryElementId(id))?.focus();
+  }, [rows]);
 
   if (loading)
     return (
@@ -155,7 +171,10 @@ export default function AccountLedger() {
           key={editing.id}
           entry={editing}
           onClose={() => setEditing(null)}
-          onSaved={load}
+          onSaved={() => {
+            focusAfterLoad.current = editing.id;
+            load();
+          }}
         />
       )}
 
@@ -175,6 +194,7 @@ export default function AccountLedger() {
               {isParent && !r.voided_at ? (
                 <button
                   type="button"
+                  id={entryElementId(r.id)}
                   aria-haspopup="dialog"
                   className="w-full px-4 py-3 text-left hover:bg-slate-50 focus-visible:bg-slate-50"
                   onClick={() =>
@@ -191,7 +211,12 @@ export default function AccountLedger() {
                   <LedgerEntry row={r} editable />
                 </button>
               ) : (
-                <div className="px-4 py-3">
+                // tabIndex -1: focusable by the page after a void, but not a Tab stop.
+                <div
+                  id={entryElementId(r.id)}
+                  tabIndex={-1}
+                  className="px-4 py-3 focus-visible:bg-slate-50"
+                >
                   <LedgerEntry row={r} />
                 </div>
               )}
@@ -201,6 +226,10 @@ export default function AccountLedger() {
       )}
     </div>
   );
+}
+
+function entryElementId(transactionId: string) {
+  return `entry-${transactionId}`;
 }
 
 function AddMoneyForm({ accountId, onAdded }: { accountId: string; onAdded: () => void }) {

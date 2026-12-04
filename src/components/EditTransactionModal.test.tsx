@@ -177,9 +177,19 @@ describe("EditTransactionModal", () => {
     const { user } = setup();
     await user.click(screen.getByRole("button", { name: "Void entry" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "Void entry" })).toBeInTheDocument();
+    // Focus goes back to "Void entry", not to the page behind the dialog.
+    expect(screen.getByRole("button", { name: "Void entry" })).toHaveFocus();
     expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
     expect(db.update).not.toHaveBeenCalled();
+  });
+
+  it("clears a void error when the parent cancels", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Void entry" }));
+    await user.click(screen.getByRole("button", { name: "Yes, void" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Give a reason");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows the database's refusal when the entry was already voided", async () => {

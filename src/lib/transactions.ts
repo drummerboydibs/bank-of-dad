@@ -92,18 +92,26 @@ export function voidedLabel(row: {
 }
 
 /**
- * Money in, money out, and the net for a list of entries. Voided entries are
- * left out, matching the balances the database computes.
+ * Money in, money out, and the net for a list of entries, as Reports shows
+ * them. Voided entries are left out, matching the balances the database
+ * computes. A transfer with both sides in the list only moved money between
+ * two of the listed accounts, so it isn't counted as money in or out (its
+ * sides cancel in the net either way). With one side in the list, money did
+ * leave or reach the listed accounts, so that side counts.
  */
-export function sumEntries(rows: { amount_cents: number; voided_at?: string | null }[]): {
-  inc: number;
-  out: number;
-  net: number;
-} {
+export function sumEntries(
+  rows: { amount_cents: number; voided_at?: string | null; transfer_id?: string | null }[],
+): { inc: number; out: number; net: number } {
+  const counted = rows.filter((r) => !r.voided_at);
+  const sidesListed = new Map<string, number>();
+  for (const r of counted) {
+    if (r.transfer_id) sidesListed.set(r.transfer_id, (sidesListed.get(r.transfer_id) ?? 0) + 1);
+  }
+
   let inc = 0;
   let out = 0;
-  for (const r of rows) {
-    if (r.voided_at) continue;
+  for (const r of counted) {
+    if (r.transfer_id && sidesListed.get(r.transfer_id) === 2) continue;
     if (r.amount_cents >= 0) inc += r.amount_cents;
     else out += r.amount_cents;
   }

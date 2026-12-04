@@ -1,7 +1,11 @@
 # Supabase migrations
 
 The live `bank-of-dad` project (ref `msxjsrfaciwfybbwyxhh`) was originally
-provisioned through the Supabase MCP. Its applied history is:
+provisioned through the Supabase MCP. Its first three migrations weren't kept
+in the repo at the time; they are now checked in under their live version
+numbers, copied from the project's `supabase_migrations.schema_migrations`
+history, so this folder rebuilds the whole schema (the SQL tests depend on
+that):
 
 | version          | name                            |
 | ---------------- | ------------------------------- |
@@ -158,3 +162,67 @@ changes two error messages in `app.guard_transfer_legs` from "Delete it…" to
   name; both sides of a transfer get the reason; a kid can't void; and with
   the trigger turned off, the constraint alone refuses a void without a
   reason and a reason without a void.
+
+## Applied migration for the code review of #24–#26
+
+| file                                  | what it fixes |
+| ------------------------------------- | ------------- |
+| `20261204160000_ledger_integrity.sql` | six findings from an independent review, each with a SQL test |
+
+1. **A transfer's two sides must match at COMMIT.** `trg_verify_transfer_pair`
+   is a `DEFERRABLE INITIALLY DEFERRED` constraint trigger: when the
+   transaction commits, both rows of each touched transfer must add up to
+   zero and share date, note, and void state. Before this, one statement that
+   changed both sides differently (a bulk upsert through the API) could leave
+   them out of step, because each side's sync trigger mirrored its own value
+   onto the other. Deferred, so it judges the final state after every mirror;
+   named to sort after `trg_sync_transfer_legs` for when constraints are
+   `IMMEDIATE`.
+2. **`edited_by` / `voided_by` use the same `ON DELETE` rule as `created_by`**
+   (no action). `SET NULL` fought the triggers: on a voided row the guard
+   refused it, and on an edited row the edit stamp put the deleted id back,
+   leaving a reference to a user who no longer exists. Deleting a parent's
+   login was already refused while they had created entries; now the same
+   holds for entries they edited or voided.
+3. **No forged stamps on INSERT.** `trg_guard_voids` and
+   `trg_stamp_transaction_edit` now also run `BEFORE INSERT`, clearing the
+   void and edit columns and setting `created_at` to now.
+4. **Raising a transfer's amount locks the source account** before the
+   balance check, as `transfer_funds` does, so two changes at once can't both
+   pass it.
+5. **Void reasons are trimmed of every kind of whitespace** (`\s`), not just
+   spaces (`btrim`), matching the app. The CHECK requires a non-blank reason.
+6. **`search_path = ''`** on the SECURITY DEFINER ledger triggers, with every
+   table named by schema.
+
+Negative balances are allowed, by decision: voiding a deposit that was
+already spent, or a withdrawal, can take an account below $0, and the app
+shows that balance in red rather than refusing the void.
+
+## SQL tests
+
+`npm run test:db` (`supabase/tests/run.sh`) builds a fresh database from this
+folder and runs every `supabase/tests/*.test.sql`:
+
+- `setup/00_supabase_stub.sql` stands in for what Supabase provides before
+  any migration: the `anon` / `authenticated` / `service_role` roles,
+  `auth.users`, and `auth.uid()` (which reads the same `request.jwt.claims`
+  setting PostgREST sets).
+- `setup/01_helpers.sql` adds `tests.sign_in(user)` (sets the JWT claim and
+  switches to the `authenticated` role, so RLS and grants apply), assertions
+  (`tests.ok`, `tests.eq`, `tests.fails`), and second-connection helpers over
+  `dblink` (`tests.row_is_locked`, `tests.commit_as`) for locking and
+  commit-time checks.
+- `setup/02_seed.sql` creates two households: Mom, Dad, and kid Kim (Spending
+  and Savings), and Eve with kid Zed.
+
+Each test file runs in a transaction it rolls back, except
+`transfers_commit.test.sql`, which commits and cleans up. A file stops at its
+first failed check. Every review finding above was written as a test first
+and failed against the schema before `20261204160000_ledger_integrity.sql`.
+
+Requirements: a Postgres 15+ server with the `dblink` extension (in the
+standard `contrib` package) and a superuser login through the libpq variables
+`PGHOST` / `PGPORT` / `PGUSER` / `PGPASSWORD`. CI uses `postgres:17`, the live
+project's major version. The script drops and recreates only the
+`bank_of_dad_test` database (override with `TEST_DB`).

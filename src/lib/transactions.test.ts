@@ -192,6 +192,31 @@ describe("sumEntries", () => {
   it("is all zeros for no entries", () => {
     expect(sumEntries([])).toEqual({ inc: 0, out: 0, net: 0 });
   });
+  it("leaves out a transfer when both of its sides are listed", () => {
+    expect(
+      sumEntries([
+        { amount_cents: 2000 },
+        { amount_cents: -500, transfer_id: "t-1" },
+        { amount_cents: 500, transfer_id: "t-1" },
+      ]),
+    ).toEqual({ inc: 2000, out: 0, net: 2000 });
+  });
+  it("counts one side of a transfer when only that side is listed", () => {
+    expect(sumEntries([{ amount_cents: -500, transfer_id: "t-1" }])).toEqual({
+      inc: 0,
+      out: -500,
+      net: -500,
+    });
+  });
+  it("leaves out a voided transfer entirely", () => {
+    const voided = "2026-11-02T12:00:00Z";
+    expect(
+      sumEntries([
+        { amount_cents: -500, transfer_id: "t-1", voided_at: voided },
+        { amount_cents: 500, transfer_id: "t-1", voided_at: voided },
+      ]),
+    ).toEqual({ inc: 0, out: 0, net: 0 });
+  });
 });
 
 describe("transferLabel", () => {

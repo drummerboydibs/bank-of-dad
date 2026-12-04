@@ -87,7 +87,11 @@ export function LedgerEntry({
           ) : (
             <>
               <Money cents={row.amount_cents} signed className="font-semibold" />
-              <p className="text-xs text-slate-500">bal {formatCents(row.running_balance_cents)}</p>
+              <p
+                className={`text-xs ${row.running_balance_cents < 0 ? "text-red-700" : "text-slate-500"}`}
+              >
+                bal {formatCents(row.running_balance_cents)}
+              </p>
             </>
           )}
         </div>

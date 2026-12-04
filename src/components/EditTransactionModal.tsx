@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "../lib/supabase";
 import type { Database } from "../lib/database.types";
 import { centsToInputValue } from "../lib/money";
@@ -53,6 +53,17 @@ export function EditTransactionModal({
   const [busy, setBusy] = useState(false);
   const [confirmVoid, setConfirmVoid] = useState(false);
   const [voidReason, setVoidReason] = useState("");
+  const voidButton = useRef<HTMLButtonElement>(null);
+  const returnFocusToVoid = useRef(false);
+
+  // Cancel removes the button that had focus; hand focus back to "Void"
+  // instead of letting it fall to the page behind the dialog.
+  useEffect(() => {
+    if (!confirmVoid && returnFocusToVoid.current) {
+      returnFocusToVoid.current = false;
+      voidButton.current?.focus();
+    }
+  }, [confirmVoid]);
 
   // A transfer's two sides stay in step in the database: editing this side
   // updates the other one, and voiding it voids both. Its direction is fixed,
@@ -90,6 +101,12 @@ export function EditTransactionModal({
   function openVoid() {
     setError(null);
     setConfirmVoid(true);
+  }
+
+  function cancelVoid() {
+    setError(null);
+    returnFocusToVoid.current = true;
+    setConfirmVoid(false);
   }
 
   async function save(patch: TransactionUpdate) {
@@ -162,7 +179,12 @@ export function EditTransactionModal({
 
         <div className="border-t border-slate-200 pt-4">
           {!confirmVoid ? (
-            <button type="button" className="btn btn-danger w-full" onClick={openVoid}>
+            <button
+              ref={voidButton}
+              type="button"
+              className="btn btn-danger w-full"
+              onClick={openVoid}
+            >
               {transfer ? "Void transfer" : "Void entry"}
             </button>
           ) : (
@@ -188,11 +210,7 @@ export function EditTransactionModal({
                 autoFocus
               />
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="btn btn-secondary flex-1"
-                  onClick={() => setConfirmVoid(false)}
-                >
+                <button type="button" className="btn btn-secondary flex-1" onClick={cancelVoid}>
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-danger flex-1" disabled={busy}>

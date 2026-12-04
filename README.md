@@ -89,6 +89,19 @@ npm run build      # type-checks and bundles into dist/
 npm run preview    # serve the production build locally
 ```
 
+## Tests
+
+```bash
+npm test           # unit and component tests (vitest)
+npm run test:db    # SQL tests: rebuilds the schema in a scratch Postgres
+```
+
+`npm run test:db` needs a Postgres server you can use as a superuser (it
+creates a throwaway `bank_of_dad_test` database and roles) and the standard
+`PGHOST` / `PGPORT` / `PGUSER` / `PGPASSWORD` variables. It never touches the
+live project. CI (`.github/workflows/ci.yml`) runs both on every pull request.
+See [`supabase/README.md`](supabase/README.md#sql-tests).
+
 ---
 
 ## Deploy to GitHub Pages

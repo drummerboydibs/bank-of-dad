@@ -56,6 +56,18 @@ describe("LedgerEntry", () => {
     expect(screen.queryByText(/^Reason:/)).not.toBeInTheDocument();
   });
 
+  it("shows a negative running balance in red", () => {
+    render(<LedgerEntry row={{ ...deposit, running_balance_cents: -250 }} />);
+    expect(screen.getByText("bal -$2.50")).toHaveClass("text-red-700");
+  });
+
+  it("keeps a zero or positive running balance gray", () => {
+    const { rerender } = render(<LedgerEntry row={{ ...deposit, running_balance_cents: 0 }} />);
+    expect(screen.getByText("bal $0.00")).toHaveClass("text-slate-500");
+    rerender(<LedgerEntry row={deposit} />);
+    expect(screen.getByText("bal $15.00")).toHaveClass("text-slate-500");
+  });
+
   it("hides the running balance on a voided entry", () => {
     render(<LedgerEntry row={voided} />);
     expect(screen.queryByText(/^bal /)).not.toBeInTheDocument();

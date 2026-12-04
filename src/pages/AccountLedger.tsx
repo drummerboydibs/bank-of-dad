@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowLeft, faPen, faRightLeft } from "@fortawesome/free-solid-svg-icons";
+import { faArrowLeft, faRightLeft } from "@fortawesome/free-solid-svg-icons";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { SelectField, TextField } from "../components/form";
@@ -9,6 +9,7 @@ import { AccountGlyph, ColorPicker } from "../components/appearance";
 import { DirectionToggle } from "../components/DirectionToggle";
 import { EditTransactionModal, type EditableEntry } from "../components/EditTransactionModal";
 import { TransferModal } from "../components/TransferModal";
+import { LedgerEntry, type LedgerEntryRow } from "../components/LedgerEntry";
 import { Alert, EmptyState, Modal, Money, Spinner } from "../components/ui";
 import {
   ACCOUNT_TYPE_OPTIONS,
@@ -17,15 +18,9 @@ import {
   DEFAULT_COLOR_KEY,
   cardTint,
 } from "../lib/appearance";
-import { formatCents, parseDollarsToCents } from "../lib/money";
-import { dateInputToIso, formatDate, todayInputValue } from "../lib/format";
-import {
-  editedLabel,
-  entryTitle,
-  toSignedCents,
-  transferLabel,
-  type Direction,
-} from "../lib/transactions";
+import { parseDollarsToCents } from "../lib/money";
+import { dateInputToIso, todayInputValue } from "../lib/format";
+import { toSignedCents, type Direction } from "../lib/transactions";
 
 interface AccountInfo {
   name: string;
@@ -35,18 +30,7 @@ interface AccountInfo {
   account_type: string | null;
   brand: string | null;
 }
-interface LedgerRow {
-  id: string;
-  amount_cents: number;
-  note: string | null;
-  occurred_at: string;
-  created_by_name: string | null;
-  running_balance_cents: number;
-  edited_at: string | null;
-  edited_by_name: string | null;
-  transfer_id: string | null;
-  transfer_account_name: string | null;
-}
+type LedgerRow = LedgerEntryRow;
 
 export default function AccountLedger() {
   const { accountId = "" } = useParams();
@@ -70,7 +54,7 @@ export default function AccountLedger() {
       supabase
         .from("transactions_with_balance")
         .select(
-          "id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name, transfer_id, transfer_account_name",
+          "id, amount_cents, note, occurred_at, created_by_name, running_balance_cents, edited_at, edited_by_name, transfer_id, transfer_account_name, voided_at, voided_by_name",
         )
         .eq("account_id", accountId)
         .order("occurred_at", { ascending: false })
@@ -177,7 +161,7 @@ export default function AccountLedger() {
 
       <h2 className="font-semibold">History</h2>
       {isParent && rows.length > 0 && (
-        <p className="-mt-2 text-xs text-slate-500">Tap an entry to edit or delete it.</p>
+        <p className="-mt-2 text-xs text-slate-500">Tap an entry to edit or void it.</p>
       )}
       {rows.length === 0 ? (
         <EmptyState title="No transactions yet">
@@ -187,7 +171,8 @@ export default function AccountLedger() {
         <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
           {rows.map((r) => (
             <li key={r.id}>
-              {isParent ? (
+              {/* Voided entries are final, so only live ones open the editor. */}
+              {isParent && !r.voided_at ? (
                 <button
                   type="button"
                   aria-haspopup="dialog"
@@ -203,57 +188,17 @@ export default function AccountLedger() {
                     })
                   }
                 >
-                  <LedgerRowContent row={r} editable />
+                  <LedgerEntry row={r} editable />
                 </button>
               ) : (
                 <div className="px-4 py-3">
-                  <LedgerRowContent row={r} />
+                  <LedgerEntry row={r} />
                 </div>
               )}
             </li>
           ))}
         </ul>
       )}
-    </div>
-  );
-}
-
-function LedgerRowContent({ row, editable = false }: { row: LedgerRow; editable?: boolean }) {
-  const edited = editedLabel(row);
-  const transfer = transferLabel(row);
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <div className="min-w-0">
-        <p className="flex items-center gap-1.5 truncate text-sm font-medium">
-          {transfer && (
-            <FontAwesomeIcon
-              icon={faRightLeft}
-              className="shrink-0 text-xs text-slate-400"
-              aria-hidden="true"
-            />
-          )}
-          <span className="truncate">{entryTitle(row)}</span>
-        </p>
-        <p className="text-xs text-slate-500">
-          {/* With a custom note the title no longer says "Transfer…", so keep it here. */}
-          {transfer && row.note ? `${transfer} · ` : ""}
-          {formatDate(row.occurred_at)}
-          {row.created_by_name ? ` · by ${row.created_by_name}` : ""}
-          {edited ? ` · ${edited}` : ""}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-3">
-        <div className="text-right">
-          <Money cents={row.amount_cents} signed className="font-semibold" />
-          <p className="text-xs text-slate-500">bal {formatCents(row.running_balance_cents)}</p>
-        </div>
-        {editable && (
-          <>
-            <FontAwesomeIcon icon={faPen} className="text-xs text-slate-400" aria-hidden="true" />
-            <span className="sr-only">Edit entry</span>
-          </>
-        )}
-      </div>
     </div>
   );
 }

@@ -78,6 +78,38 @@ export function editedLabel(row: {
   return row.edited_by_name ? `edited by ${row.edited_by_name}` : "edited";
 }
 
+/**
+ * The "voided" marker shown in history, e.g. "voided by Mom". Null for an
+ * entry that still counts. Falls back to plain "voided" when the name wasn't
+ * recorded.
+ */
+export function voidedLabel(row: {
+  voided_at?: string | null;
+  voided_by_name?: string | null;
+}): string | null {
+  if (!row.voided_at) return null;
+  return row.voided_by_name ? `voided by ${row.voided_by_name}` : "voided";
+}
+
+/**
+ * Money in, money out, and the net for a list of entries. Voided entries are
+ * left out, matching the balances the database computes.
+ */
+export function sumEntries(rows: { amount_cents: number; voided_at?: string | null }[]): {
+  inc: number;
+  out: number;
+  net: number;
+} {
+  let inc = 0;
+  let out = 0;
+  for (const r of rows) {
+    if (r.voided_at) continue;
+    if (r.amount_cents >= 0) inc += r.amount_cents;
+    else out += r.amount_cents;
+  }
+  return { inc, out, net: inc + out };
+}
+
 /** The fields needed to describe a history row. */
 export interface DescribableRow {
   amount_cents: number;

@@ -185,6 +185,9 @@ export type Database = {
           note: string | null
           occurred_at: string
           transfer_id: string | null
+          voided_at: string | null
+          voided_by: string | null
+          voided_by_name: string | null
         }
         Insert: {
           account_id: string
@@ -199,6 +202,9 @@ export type Database = {
           note?: string | null
           occurred_at?: string
           transfer_id?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          voided_by_name?: string | null
         }
         Update: {
           account_id?: string
@@ -213,6 +219,9 @@ export type Database = {
           note?: string | null
           occurred_at?: string
           transfer_id?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+          voided_by_name?: string | null
         }
         Relationships: [
           {
@@ -271,6 +280,8 @@ export type Database = {
           running_balance_cents: number | null
           transfer_account_name: string | null
           transfer_id: string | null
+          voided_at: string | null
+          voided_by_name: string | null
         }
         Relationships: [
           {

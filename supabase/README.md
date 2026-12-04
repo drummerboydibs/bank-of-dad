@@ -52,7 +52,8 @@ the view definitions below):
 | `20261128120000_transaction_edits.sql`     | #22   | `transactions.edited_at` / `.edited_by` / `.edited_by_name`, a `BEFORE UPDATE` trigger that stamps them, and the two display columns on `transactions_with_balance` |
 
 - Editing and deleting use the existing parent-scoped `transactions_update` /
-  `transactions_delete` RLS policies; no new policy was needed.
+  `transactions_delete` RLS policies; no new policy was needed. (Deleting was
+  later replaced by voiding; see `20261204120000_void_entries.sql` below.)
 - RLS can't limit an UPDATE to certain columns, so `trg_stamp_transaction_edit`
   copies `created_by`, `created_by_name`, and `created_at` from the old row and
   sets the edit marker itself. A client can't rewrite the author or forge the
@@ -83,9 +84,50 @@ whose fix is folded into the file above.
   transaction-local `app.transfer_rpc` flag the REST API can't set), and stops
   a transfer row from changing its link, account, or direction.
 - **`trg_sync_transfer_legs`** (AFTER UPDATE/DELETE) mirrors amount, date,
-  and note onto the other row, deletes both rows together, and refuses an edit
+  and note onto the other row, deletes both rows together (voids both, since
+  the void migration below), and refuses an edit
   that raises the amount past the source balance. It ignores its own mirrored
   write (`pg_trigger_depth() > 1`).
 - **Deleting a whole account** keeps the other account's row. FK-cascade
   triggers fire at the caller's depth, so the sync trigger checks whether the
   row's account still exists rather than relying on depth.
+
+## Applied migration for voiding entries
+
+| file                               | issue     | what it adds                                                                                                        |
+| ---------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------- |
+| `20261204120000_void_entries.sql`  | #22 / #23 | `transactions.voided_at` / `.voided_by` / `.voided_by_name`, the `trg_guard_voids` trigger, no more DELETE, and balances that skip voided rows |
+
+The live history also has a follow-up, `void_entries_transfer_messages`, which
+changes two error messages in `app.guard_transfer_legs` from "Delete it…" to
+"Void it…". It is folded into the file above.
+
+- **Apply after #22's and #23's migrations.** It recreates functions and
+  views from both.
+- **A void is an ordinary UPDATE** that sets `voided_at`, so it goes through
+  the existing parent-only `transactions_update` policy. No new policy.
+- **`trg_guard_voids`** (BEFORE UPDATE, `SECURITY DEFINER` to read the
+  parent's display name) refuses any change to a row that is already voided,
+  refuses a void that also changes other fields, replaces the client's
+  `voided_at` with `now()`, and sets `voided_by` / `voided_by_name` from the
+  caller. It runs before `trg_stamp_transaction_edit` (same-kind triggers fire
+  in name order), so a void doesn't count as an edit.
+- **Hard deletes are gone for app users.** The `transactions_delete` policy is
+  dropped and the DELETE privilege is revoked from `anon` and `authenticated`.
+  Without the revoke, RLS alone would turn a delete into a silent no-op; with
+  it, a delete is a clear "permission denied" error. Deleting a whole account
+  or kid still removes their rows through the FK cascade, and `manage-kids`
+  uses the service role, so neither is affected.
+- **Transfers:** voiding one side voids the other (`trg_sync_transfer_legs`),
+  and `transfer_funds` and the raise-the-amount check count only rows that
+  aren't voided.
+- **Views:** `account_balances` joins only rows that aren't voided.
+  `transactions_with_balance` sums with `FILTER (WHERE voided_at IS NULL)`, so
+  a voided row's running balance equals the balance just before it (the app
+  hides it), and adds `voided_at` + `voided_by_name`. Both keep
+  `security_invoker = true`.
+- **Rollback-tested on the live database** before applying: void stamps the
+  server time and the parent's name; a voided row refuses edits and un-voids;
+  a void that also changes the amount is refused; a kid can't void; a delete
+  is "permission denied"; voiding one transfer side voids both; balances and
+  `transfer_funds` ignore voided rows; deleting an account still cascades.

@@ -19,11 +19,13 @@ much entirely by Claude, designed by Dylan.
 
 - **Accounts & ledger** — multiple named accounts per kid; every deposit and
   withdrawal is logged with a note, the date, and who made it. Parents can tap
-  an entry to fix its amount, note, or date, or delete it; edited entries show
-  "edited by …" so kids can see what changed.
+  an entry to fix its amount, note, or date, or void it; edited entries show
+  "edited by …" so kids can see what changed. Nothing is ever erased: a voided
+  entry stays in the history, crossed out with "voided by …", and stops
+  counting toward the balance.
 - **Transfers** — parents can move money between one kid's accounts (e.g.
   Spending → Savings). Both sides are written together, and a transfer can't
-  be more than the account's balance. Editing or deleting one side updates the
+  be more than the account's balance. Editing or voiding one side updates the
   other.
 - **Reports** — filter by kid, account, and date range, search by note or
   amount, with a true running balance computed in SQL.
@@ -127,7 +129,9 @@ Supabase project ref: `msxjsrfaciwfybbwyxhh` (region `us-east-1`).
   and the actor, set automatically by a trigger). Edits are stamped with
   `edited_at` / `edited_by` / `edited_by_name` by a second trigger, which also
   keeps the original author fields from being rewritten. The two rows of a
-  transfer share a `transfer_id`; triggers keep them in step.
+  transfer share a `transfer_id`; triggers keep them in step. Entries are
+  voided (`voided_at` / `voided_by` / `voided_by_name`), never deleted: app
+  users have no DELETE access, and a voided row can't change again.
 - `invites` — co-parent invite links.
 
 **Views** (both use `security_invoker`, so Row-Level Security applies)
@@ -135,6 +139,8 @@ Supabase project ref: `msxjsrfaciwfybbwyxhh` (region `us-east-1`).
 - `account_balances` — current balance + activity per account.
 - `transactions_with_balance` — the ledger plus a per-account cumulative
   **running balance**, computed in SQL so date/search filters never distort it.
+
+Both leave voided entries out of every balance.
 
 **Edge Function**
 

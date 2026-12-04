@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { supabase } from "../lib/supabase";
+import type { Database } from "../lib/database.types";
 import { centsToInputValue } from "../lib/money";
 import { isoToDateInput } from "../lib/format";
 import {
@@ -21,10 +22,15 @@ export interface EditableEntry extends EditableTransaction {
   transfer_account_name?: string | null;
 }
 
-const GONE_MESSAGE = "This entry no longer exists. It may have been deleted on another device.";
+type TransactionUpdate = Database["public"]["Tables"]["transactions"]["Update"];
+
+const GONE_MESSAGE = "This entry no longer exists. It may have been removed on another device.";
 
 /**
- * Edit or delete one ledger entry (parents only; RLS enforces that too).
+ * Edit or void one ledger entry (parents only; RLS enforces that too).
+ * Voiding keeps the entry in the history, crossed out, and stops it counting
+ * toward the balance. The database stamps who voided it and when, and freezes
+ * it afterward.
  * Render it only while an entry is selected, keyed by the entry's id, so the
  * form starts from that entry's stored values each time it opens.
  */
@@ -43,11 +49,11 @@ export function EditTransactionModal({
   const [note, setNote] = useState(entry.note ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmVoid, setConfirmVoid] = useState(false);
 
   // A transfer's two sides stay in step in the database: editing this side
-  // updates the other one, and deleting it deletes both. Its direction is
-  // fixed, so the in/out toggle is hidden.
+  // updates the other one, and voiding it voids both. Its direction is fixed,
+  // so the in/out toggle is hidden.
   const transfer = transferLabel(entry);
   const otherSide = entry.transfer_account_name ?? null;
 
@@ -63,33 +69,23 @@ export function EditTransactionModal({
       onClose();
       return;
     }
-    setBusy(true);
-    // .select() returns the updated rows, so a row that vanished (or that RLS
-    // hides) shows up as an empty result instead of a silent no-op.
-    const { data, error } = await supabase
-      .from("transactions")
-      .update(result.patch)
-      .eq("id", entry.id)
-      .select("id");
-    setBusy(false);
-    if (error) {
-      setError(error.message);
-      return;
-    }
-    if (!data || data.length === 0) {
-      setError(GONE_MESSAGE);
-      return;
-    }
-    onSaved();
-    onClose();
+    await save(result.patch);
   }
 
-  async function remove() {
+  function voidEntry() {
     setError(null);
+    // The database replaces this time with its own clock.
+    return save({ voided_at: new Date().toISOString() });
+  }
+
+  async function save(patch: TransactionUpdate) {
     setBusy(true);
+    // .select() returns the updated rows, so a row that vanished (or that RLS
+    // hides) shows up as an empty result instead of a silent no-op. A row
+    // voided on another device comes back as the database's error.
     const { data, error } = await supabase
       .from("transactions")
-      .delete()
+      .update(patch)
       .eq("id", entry.id)
       .select("id");
     setBusy(false);
@@ -150,36 +146,36 @@ export function EditTransactionModal({
         </form>
 
         <div className="border-t border-slate-200 pt-4">
-          {!confirmDelete ? (
+          {!confirmVoid ? (
             <button
               type="button"
               className="btn btn-danger w-full"
-              onClick={() => setConfirmDelete(true)}
+              onClick={() => setConfirmVoid(true)}
             >
-              {transfer ? "Delete transfer" : "Delete entry"}
+              {transfer ? "Void transfer" : "Void entry"}
             </button>
           ) : (
             <div className="space-y-2">
               <p className="text-sm text-slate-600">
                 {transfer && otherSide
-                  ? `Delete this transfer? Both sides are removed (here and in ${otherSide}), both balances update right away, and this can't be undone.`
-                  : "Delete this entry? The balance updates right away, and this can't be undone."}
+                  ? `Void this transfer? Both sides (here and in ${otherSide}) stay in the history, crossed out, and stop counting toward the balances. This can't be undone.`
+                  : "Void this entry? It stays in the history, crossed out, and stops counting toward the balance. This can't be undone."}
               </p>
               <div className="flex gap-2">
                 <button
                   type="button"
                   className="btn btn-secondary flex-1"
-                  onClick={() => setConfirmDelete(false)}
+                  onClick={() => setConfirmVoid(false)}
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   className="btn btn-danger flex-1"
-                  onClick={remove}
+                  onClick={voidEntry}
                   disabled={busy}
                 >
-                  {busy ? <Spinner /> : "Yes, delete"}
+                  {busy ? <Spinner /> : "Yes, void"}
                 </button>
               </div>
             </div>

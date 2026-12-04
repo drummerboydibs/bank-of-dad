@@ -5,9 +5,11 @@ import {
   directionOf,
   editedLabel,
   entryTitle,
+  sumEntries,
   toSignedCents,
   transferLabel,
   validateTransfer,
+  voidedLabel,
   type EditableTransaction,
   type TransactionFormValues,
 } from "./transactions";
@@ -126,6 +128,42 @@ describe("editedLabel", () => {
   });
   it("falls back to plain 'edited' when the editor is unknown", () => {
     expect(editedLabel({ edited_at: "2026-11-02T12:00:00Z", edited_by_name: null })).toBe("edited");
+  });
+});
+
+describe("voidedLabel", () => {
+  it("is null for an entry that counts", () => {
+    expect(voidedLabel({ voided_at: null, voided_by_name: null })).toBeNull();
+    expect(voidedLabel({})).toBeNull();
+  });
+  it("names the parent who voided it", () => {
+    expect(voidedLabel({ voided_at: "2026-11-02T12:00:00Z", voided_by_name: "Mom" })).toBe(
+      "voided by Mom",
+    );
+  });
+  it("falls back to plain 'voided' when the parent is unknown", () => {
+    expect(voidedLabel({ voided_at: "2026-11-02T12:00:00Z", voided_by_name: null })).toBe("voided");
+  });
+});
+
+describe("sumEntries", () => {
+  it("splits money in from money out", () => {
+    expect(
+      sumEntries([{ amount_cents: 1000 }, { amount_cents: -250 }, { amount_cents: 500 }]),
+    ).toEqual({ inc: 1500, out: -250, net: 1250 });
+  });
+  it("leaves voided entries out, like the database's balances", () => {
+    expect(
+      sumEntries([
+        { amount_cents: 1000, voided_at: null },
+        { amount_cents: 5000, voided_at: "2026-11-02T12:00:00Z" },
+        { amount_cents: -250, voided_at: "2026-11-02T12:00:00Z" },
+        { amount_cents: -100 },
+      ]),
+    ).toEqual({ inc: 1000, out: -100, net: 900 });
+  });
+  it("is all zeros for no entries", () => {
+    expect(sumEntries([])).toEqual({ inc: 0, out: 0, net: 0 });
   });
 });
 

@@ -4,15 +4,15 @@ import userEvent from "@testing-library/user-event";
 import { dateInputToIso } from "../lib/format";
 import { EditTransactionModal, type EditableEntry } from "./EditTransactionModal";
 
-// A stand-in for the Supabase query builder. Both update and delete end in
-// .eq("id", …).select("id"), which resolves to { data, error }.
+// A stand-in for the Supabase query builder. Edits and voids are both
+// update(…).eq("id", …).select("id"), which resolves to { data, error }.
+// There is no delete: the app no longer erases ledger rows.
 const db = vi.hoisted(() => {
   const select = vi.fn();
   const eq = vi.fn(() => ({ select }));
   const update = vi.fn(() => ({ eq }));
-  const remove = vi.fn(() => ({ eq }));
-  const from = vi.fn(() => ({ update, delete: remove }));
-  return { from, update, remove, eq, select };
+  const from = vi.fn(() => ({ update }));
+  return { from, update, eq, select };
 });
 vi.mock("../lib/supabase", () => ({ supabase: { from: db.from } }));
 
@@ -106,7 +106,7 @@ describe("EditTransactionModal", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("explains when the entry was already deleted elsewhere", async () => {
+  it("explains when the entry no longer exists", async () => {
     db.select.mockResolvedValueOnce({ data: [], error: null });
     const { onSaved, user } = setup();
     await user.type(screen.getByLabelText("Note"), "!");
@@ -116,25 +116,52 @@ describe("EditTransactionModal", () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it("asks for confirmation before deleting", async () => {
+  it("asks for confirmation before voiding", async () => {
     const { onClose, onSaved, user } = setup();
-    await user.click(screen.getByRole("button", { name: "Delete entry" }));
-    expect(db.remove).not.toHaveBeenCalled();
-    expect(screen.getByText(/can't be undone/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Void entry" }));
+    expect(db.update).not.toHaveBeenCalled();
+    expect(screen.getByText(/stays in the history, crossed out/)).toHaveTextContent(
+      "can't be undone",
+    );
 
-    await user.click(screen.getByRole("button", { name: "Yes, delete" }));
+    await user.click(screen.getByRole("button", { name: "Yes, void" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(db.remove).toHaveBeenCalled();
+    // Only the void flag is sent; the database stamps who and when.
+    expect(db.update).toHaveBeenCalledWith({ voided_at: expect.any(String) });
     expect(db.eq).toHaveBeenCalledWith("id", "tx-1");
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("lets the parent back out of a delete", async () => {
+  it("doesn't send unsaved form changes along with a void", async () => {
+    const { onSaved, user } = setup();
+    await user.type(screen.getByLabelText("Note"), " and gum");
+    await user.click(screen.getByRole("button", { name: "Void entry" }));
+    await user.click(screen.getByRole("button", { name: "Yes, void" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(db.update).toHaveBeenCalledTimes(1);
+    expect(Object.keys(db.update.mock.calls[0][0])).toEqual(["voided_at"]);
+  });
+
+  it("lets the parent back out of a void", async () => {
     const { user } = setup();
-    await user.click(screen.getByRole("button", { name: "Delete entry" }));
+    await user.click(screen.getByRole("button", { name: "Void entry" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "Delete entry" })).toBeInTheDocument();
-    expect(db.remove).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Void entry" })).toBeInTheDocument();
+    expect(db.update).not.toHaveBeenCalled();
+  });
+
+  it("shows the database's refusal when the entry was already voided", async () => {
+    db.select.mockResolvedValueOnce({
+      data: null,
+      error: { message: "This entry was voided, so it can't be changed." },
+    });
+    const { onClose, onSaved, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Void entry" }));
+    await user.click(screen.getByRole("button", { name: "Yes, void" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("This entry was voided");
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
@@ -165,10 +192,23 @@ describe("EditTransactionModal for one side of a transfer", () => {
     expect(db.update).toHaveBeenCalledWith({ amount_cents: -700 });
   });
 
-  it("warns that deleting removes both sides", async () => {
-    const { user } = setup(outgoing);
-    await user.click(screen.getByRole("button", { name: "Delete transfer" }));
-    expect(screen.getByText(/Both sides are removed \(here and in Savings\)/)).toBeInTheDocument();
+  it("warns that voiding voids both sides", async () => {
+    const { onSaved, user } = setup(outgoing);
+    await user.click(screen.getByRole("button", { name: "Void transfer" }));
+    expect(
+      screen.getByText(/Both sides \(here and in Savings\) stay in the history/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Yes, void" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    // One update: the database voids the Savings side to match.
+    expect(db.update).toHaveBeenCalledTimes(1);
+    expect(db.update).toHaveBeenCalledWith({ voided_at: expect.any(String) });
+  });
+
+  it("uses the single-entry wording when the other account is gone", async () => {
+    const { user } = setup({ ...outgoing, transfer_account_name: null });
+    await user.click(screen.getByRole("button", { name: "Void transfer" }));
+    expect(screen.getByText(/Void this entry\?/)).toBeInTheDocument();
   });
 
   it("says only this side changes when the other account is gone", () => {

@@ -6,7 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { EmptyState, Spinner } from "../components/ui";
 import { AddToHomeScreenModal, isStandalone } from "../components/AddToHomeScreenModal";
 import { AccountRow, type AccountRowData } from "../components/appearance";
-import { formatCents } from "../lib/money";
+import { TotalMoney } from "../components/TotalMoney";
 
 type AccountBalance = AccountRowData;
 
@@ -45,10 +45,7 @@ export default function KidHome() {
         </span>
       </h1>
 
-      <div className="card border-green-700 bg-green-700 text-center text-white">
-        <p className="text-sm text-green-100">Total money</p>
-        <p className="text-3xl font-bold text-white">{formatCents(total)}</p>
-      </div>
+      <TotalMoney cents={total} />
 
       <h2 className="font-semibold">Your accounts</h2>
       {accounts.length === 0 ? (

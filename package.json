@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:db": "bash supabase/tests/run.sh"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^7.3.0",

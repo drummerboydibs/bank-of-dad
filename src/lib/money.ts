@@ -23,3 +23,12 @@ export function parseDollarsToCents(input: string): number | null {
   if (!Number.isFinite(value)) return null;
   return Math.round(value * 100);
 }
+
+/**
+ * Unsigned cents as a plain value for an amount <input>, e.g. -123456 ->
+ * "1234.56". No "$" or thousands separators, so it round-trips through
+ * parseDollarsToCents and is easy to edit on a phone keypad.
+ */
+export function centsToInputValue(cents: number): string {
+  return (Math.abs(cents) / 100).toFixed(2);
+}

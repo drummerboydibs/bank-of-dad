@@ -5,7 +5,7 @@ import { faArrowLeft, faRightLeft } from "@fortawesome/free-solid-svg-icons";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { SelectField, TextField } from "../components/form";
-import { AccountGlyph, ColorPicker } from "../components/appearance";
+import { AccountGlyph, Avatar, ColorPicker } from "../components/appearance";
 import { DirectionToggle } from "../components/DirectionToggle";
 import { EditTransactionModal, type EditableEntry } from "../components/EditTransactionModal";
 import { TransferModal } from "../components/TransferModal";
@@ -30,6 +30,13 @@ interface AccountInfo {
   account_type: string | null;
   brand: string | null;
 }
+/** The kid an account belongs to, shown to parents at the top of the page. */
+interface KidInfo {
+  user_id: string;
+  display_name: string;
+  color: string | null;
+  avatar: string | null;
+}
 type LedgerRow = LedgerEntryRow;
 
 export default function AccountLedger() {
@@ -37,6 +44,7 @@ export default function AccountLedger() {
   const { role } = useAuth();
   const isParent = role === "parent";
   const [account, setAccount] = useState<AccountInfo | null>(null);
+  const [kid, setKid] = useState<KidInfo | null>(null);
   const [rows, setRows] = useState<LedgerRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [showEdit, setShowEdit] = useState(false);
@@ -66,7 +74,19 @@ export default function AccountLedger() {
         .order("occurred_at", { ascending: false })
         .order("created_at", { ascending: false }),
     ]);
-    setAccount((acc as AccountInfo) ?? null);
+    const info = (acc as AccountInfo) ?? null;
+    // Parents see whose account this is. An account never changes kids, so
+    // this is fetched once per account, before the first render, rather than
+    // popping in and shifting the page.
+    if (isParent && info && kid?.user_id !== info.kid_user_id) {
+      const { data: member } = await supabase
+        .from("household_members")
+        .select("user_id, display_name, color, avatar")
+        .eq("user_id", info.kid_user_id)
+        .maybeSingle();
+      setKid((member as KidInfo) ?? null);
+    }
+    setAccount(info);
     setRows((tx ?? []) as LedgerRow[]);
     setLoading(false);
   }
@@ -103,10 +123,29 @@ export default function AccountLedger() {
 
   return (
     <div className="space-y-4">
-      <Link to="/app" className="flex items-center gap-1.5 text-sm text-slate-500">
-        <FontAwesomeIcon icon={faArrowLeft} aria-hidden="true" />
-        Home
-      </Link>
+      {kid ? (
+        // Parents: name the kid at the top, and go back to the kid's page,
+        // where their other accounts are, instead of Home.
+        <>
+          <Link
+            to={`/app/kid/${kid.user_id}`}
+            className="flex items-center gap-1.5 text-sm text-slate-500"
+          >
+            <FontAwesomeIcon icon={faArrowLeft} aria-hidden="true" />
+            <Avatar name={kid.display_name} color={kid.color} avatar={kid.avatar} size="xs" />
+            {kid.display_name}'s accounts
+          </Link>
+          <div className="flex items-center gap-3">
+            <Avatar name={kid.display_name} color={kid.color} avatar={kid.avatar} />
+            <h1 className="min-w-0 truncate text-xl font-bold">{kid.display_name}</h1>
+          </div>
+        </>
+      ) : (
+        <Link to="/app" className="flex items-center gap-1.5 text-sm text-slate-500">
+          <FontAwesomeIcon icon={faArrowLeft} aria-hidden="true" />
+          Home
+        </Link>
+      )}
 
       <div className={`rounded-2xl border p-4 text-center shadow-sm ${cardTint(account.color)}`}>
         <div className="mb-1 flex items-center justify-center gap-2">

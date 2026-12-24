@@ -9,15 +9,23 @@ import type { LedgerEntryRow } from "../components/LedgerEntry";
 // resolve to { data, error }) and the update the edit dialog sends.
 const db = vi.hoisted(() => {
   const state = {
+    role: "parent" as "parent" | "kid",
     account: null as Record<string, unknown> | null,
+    kid: null as Record<string, unknown> | null,
     rows: [] as unknown[],
   };
   const update = vi.fn();
+  const tables: string[] = [];
   function from(table: string) {
+    tables.push(table);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const query: any = {};
     for (const method of ["select", "eq", "order"]) query[method] = () => query;
-    query.maybeSingle = () => Promise.resolve({ data: state.account, error: null });
+    query.maybeSingle = () =>
+      Promise.resolve({
+        data: table === "household_members" ? state.kid : state.account,
+        error: null,
+      });
     query.then = (resolve: (v: unknown) => unknown) =>
       Promise.resolve({
         data: table === "transactions_with_balance" ? state.rows : [],
@@ -31,10 +39,10 @@ const db = vi.hoisted(() => {
     };
     return query;
   }
-  return { state, from, update };
+  return { state, from, update, tables };
 });
 vi.mock("../lib/supabase", () => ({ supabase: { from: db.from } }));
-vi.mock("../context/AuthContext", () => ({ useAuth: () => ({ role: "parent" }) }));
+vi.mock("../context/AuthContext", () => ({ useAuth: () => ({ role: db.state.role }) }));
 
 const allowance: LedgerEntryRow = {
   id: "tx-1",
@@ -65,6 +73,9 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  db.tables.length = 0;
+  db.state.role = "parent";
+  db.state.kid = { user_id: "kid-1", display_name: "Sam", color: "violet", avatar: null };
   db.state.account = {
     name: "Spending",
     kid_user_id: "kid-1",
@@ -74,6 +85,46 @@ beforeEach(() => {
     brand: null,
   };
   db.state.rows = [allowance];
+});
+
+describe("AccountLedger: whose account this is", () => {
+  it("shows a parent the kid's name as the page heading", async () => {
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 1, name: "Sam" })).toBeInTheDocument();
+  });
+
+  it("links a parent back to the kid's page, by name", async () => {
+    renderPage();
+    const back = await screen.findByRole("link", { name: "Sam's accounts" });
+    expect(back).toHaveAttribute("href", "/app/kid/kid-1");
+    expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
+  });
+
+  it("doesn't show a kid their own name or look it up", async () => {
+    db.state.role = "kid";
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Home" })).toHaveAttribute("href", "/app");
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+    expect(db.tables).not.toContain("household_members");
+  });
+
+  it("falls back to Home if the kid can't be found", async () => {
+    db.state.kid = null;
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Home" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+  });
+
+  it("looks the kid up once, not again after each save", async () => {
+    const user = renderPage();
+    await user.click(await screen.findByRole("button", { name: /Allowance/ }));
+    await user.type(within(screen.getByRole("dialog")).getByLabelText("Note"), "!");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(db.tables.filter((t) => t === "account_balances")).toHaveLength(2));
+    expect(db.tables.filter((t) => t === "household_members")).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1, name: "Sam" })).toBeInTheDocument();
+  });
 });
 
 describe("AccountLedger focus after a change", () => {

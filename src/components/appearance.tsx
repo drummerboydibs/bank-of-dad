@@ -22,13 +22,17 @@ export function Avatar({
   name: string;
   color?: string | null;
   avatar?: string | null;
-  size?: "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
   className?: string;
 }) {
   const c = colorOption(color);
-  const dims =
-    size === "sm" ? "h-8 w-8 text-xs" : size === "lg" ? "h-14 w-14 text-lg" : "h-10 w-10 text-sm";
-  const emojiSize = size === "lg" ? "text-2xl" : size === "sm" ? "text-base" : "text-lg";
+  const dims = {
+    xs: "h-6 w-6 text-[10px]",
+    sm: "h-8 w-8 text-xs",
+    md: "h-10 w-10 text-sm",
+    lg: "h-14 w-14 text-lg",
+  }[size];
+  const emojiSize = { xs: "text-sm", sm: "text-base", md: "text-lg", lg: "text-2xl" }[size];
   return (
     <span
       aria-hidden="true"
